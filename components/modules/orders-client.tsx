@@ -23,6 +23,7 @@ interface OrderRow {
   title: string;
   printType: string;
   totalAmount: number;
+  materialCost?: number;
   status: string;
   dueDate: string;
   client?: { _id: string; company: string; name: string };
@@ -148,6 +149,7 @@ export function OrdersClient({
             <Th>Print Type</Th>
             <Th>Due Date</Th>
             <Th>Total</Th>
+            <Th>Material Cost</Th>
             <Th>Status</Th>
             <Th className="text-right">Actions</Th>
           </tr>
@@ -155,13 +157,13 @@ export function OrdersClient({
         <tbody>
           {loading ? (
             <TableRow>
-              <Td colSpan={8} className="py-8 text-center text-slate-500">
+              <Td colSpan={9} className="py-8 text-center text-slate-500">
                 Loading orders...
               </Td>
             </TableRow>
           ) : orders.length === 0 ? (
             <TableRow>
-              <Td colSpan={8} className="py-8 text-center text-slate-500">
+              <Td colSpan={9} className="py-8 text-center text-slate-500">
                 No orders created yet.
               </Td>
             </TableRow>
@@ -174,6 +176,9 @@ export function OrdersClient({
                 <Td>{ord.printType}</Td>
                 <Td>{formatDate(ord.dueDate)}</Td>
                 <Td className="font-semibold">{formatCurrency(ord.totalAmount)}</Td>
+                <Td className="text-slate-600">
+                  {ord.materialCost ? formatCurrency(ord.materialCost) : "—"}
+                </Td>
                 <Td>
                   <Select
                     aria-label={`Status for ${ord.orderNumber}`}

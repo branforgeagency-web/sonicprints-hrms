@@ -11,6 +11,7 @@ import {
   Wallet,
   Building2,
   Printer,
+  Package,
   FolderKanban,
   CheckSquare,
   Receipt,
@@ -93,6 +94,12 @@ export function PortalShell({
       label: "Orders",
       href: "/orders",
       icon: Printer,
+      roles: ["admin", "manager"],
+    },
+    {
+      label: "Stock",
+      href: "/stock",
+      icon: Package,
       roles: ["admin", "manager"],
     },
     {

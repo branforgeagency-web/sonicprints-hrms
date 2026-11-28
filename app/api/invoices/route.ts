@@ -13,11 +13,13 @@ export async function GET(request: Request) {
     await connectDB();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
+    const invoiceType = searchParams.get("invoiceType");
 
     await markOverdueInvoices();
 
     const query: Record<string, unknown> = {};
     if (status && status !== "all") query.status = status;
+    if (invoiceType && invoiceType !== "all") query.invoiceType = invoiceType;
 
     const invoices = await Invoice.find(query)
       .populate("client", "name company email address gstNumber")
@@ -37,9 +39,12 @@ export async function POST(request: Request) {
     const body = await request.json();
     const input = invoiceSchema.parse(body);
 
+    const effectiveTaxRate =
+      input.invoiceType === "without-gst" ? 0 : input.taxRate;
+
     const { items, subtotal, taxAmount, totalAmount } = calculateTotals(
       input.items,
-      input.taxRate
+      effectiveTaxRate
     );
     if (new Date(input.dueDate) < new Date(input.issueDate)) {
       return NextResponse.json(
@@ -51,11 +56,12 @@ export async function POST(request: Request) {
     await connectDB();
     const invoice = await Invoice.create({
       invoiceNumber: input.invoiceNumber,
+      invoiceType: input.invoiceType,
       client: input.clientId,
       order: input.orderId || null,
       items,
       subtotal,
-      taxRate: input.taxRate,
+      taxRate: effectiveTaxRate,
       taxAmount,
       totalAmount,
       issueDate: new Date(input.issueDate),

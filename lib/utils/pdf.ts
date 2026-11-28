@@ -62,6 +62,7 @@ export function downloadPayslipPDF(payroll: {
 
 export function downloadInvoicePDF(invoice: {
   invoiceNumber: string;
+  invoiceType?: "with-gst" | "without-gst";
   issueDate: string;
   dueDate: string;
   status: string;
@@ -85,20 +86,29 @@ export function downloadInvoicePDF(invoice: {
   }>;
 }) {
   const doc = new jsPDF();
+  const isNonGst = invoice.invoiceType === "without-gst";
 
   doc.setFontSize(20);
   doc.setTextColor(13, 31, 20);
   doc.text("SONIC PRINTS", 14, 20);
   doc.setFontSize(11);
   doc.setTextColor(184, 90, 20);
-  doc.text(`Tax Invoice #${invoice.invoiceNumber}`, 14, 28);
+  doc.text(
+    isNonGst
+      ? `Bill / Estimate #${invoice.invoiceNumber} (Without GST)`
+      : `Tax Invoice #${invoice.invoiceNumber}`,
+    14,
+    28
+  );
 
   doc.setTextColor(20);
   doc.setFontSize(10);
   doc.text("Billed To:", 14, 40);
   doc.text(invoice.client?.company || invoice.client?.name || "—", 14, 46);
   if (invoice.client?.address) doc.text(invoice.client.address, 14, 52);
-  if (invoice.client?.gstNumber) doc.text(`GSTIN: ${invoice.client.gstNumber}`, 14, 58);
+  if (!isNonGst && invoice.client?.gstNumber) {
+    doc.text(`GSTIN: ${invoice.client.gstNumber}`, 14, 58);
+  }
 
   doc.text(`Issue Date: ${new Date(invoice.issueDate).toLocaleDateString("en-IN")}`, 130, 40);
   doc.text(`Due Date: ${new Date(invoice.dueDate).toLocaleDateString("en-IN")}`, 130, 46);
@@ -121,10 +131,16 @@ export function downloadInvoicePDF(invoice: {
       ?.finalY ?? 120;
 
   doc.text(`Subtotal: INR ${invoice.subtotal.toFixed(2)}`, 130, finalY + 12);
-  doc.text(`Tax (${invoice.taxRate}%): INR ${invoice.taxAmount.toFixed(2)}`, 130, finalY + 18);
+  if (!isNonGst) {
+    doc.text(`GST (${invoice.taxRate}%): INR ${invoice.taxAmount.toFixed(2)}`, 130, finalY + 18);
+  }
   doc.setFontSize(12);
   doc.setTextColor(184, 90, 20);
-  doc.text(`Total: INR ${invoice.totalAmount.toFixed(2)}`, 130, finalY + 26);
+  doc.text(
+    `Total: INR ${invoice.totalAmount.toFixed(2)}`,
+    130,
+    isNonGst ? finalY + 20 : finalY + 26
+  );
 
   if (invoice.notes) {
     doc.setFontSize(9);

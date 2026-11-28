@@ -171,6 +171,7 @@ export const expenseActionSchema = z.object({
 
 export const invoiceSchema = z.object({
   invoiceNumber: z.string().trim().min(2, "Invoice number is required"),
+  invoiceType: z.enum(["with-gst", "without-gst"]).default("with-gst"),
   clientId: z.string().min(1, "Client is required"),
   orderId: z.string().optional().nullable(),
   items: z.array(orderItemSchema).min(1, "At least one line item is required"),
@@ -192,3 +193,103 @@ export const settingsSchema = z.object({
   workingHoursPerDay: z.coerce.number().min(1).max(24).default(8),
   defaultAnnualLeaveDays: z.coerce.number().min(0).max(365).default(20),
 });
+
+// ---------------------------------------------------------------------------
+// Stock management
+// ---------------------------------------------------------------------------
+
+const STOCK_CATEGORY_VALUES = [
+  "paper",
+  "ink",
+  "toner",
+  "vinyl",
+  "flex",
+  "plates",
+  "lamination",
+  "packaging",
+  "other",
+] as const;
+
+const STOCK_UNIT_VALUES = [
+  "sheets",
+  "reams",
+  "rolls",
+  "meters",
+  "sq-ft",
+  "kg",
+  "litres",
+  "ml",
+  "pcs",
+  "boxes",
+] as const;
+
+const qty = z.coerce
+  .number()
+  .finite("Quantity must be a number")
+  .refine((v) => Math.abs(v) <= 10_000_000, "Quantity is too large");
+
+export const stockItemSchema = z.object({
+  // Leave blank to auto-generate (e.g. PAP-0001).
+  sku: z.string().trim().max(30).optional().default(""),
+  name: z.string().trim().min(2, "Item name is required").max(120),
+  category: z.enum(STOCK_CATEGORY_VALUES),
+  unit: z.enum(STOCK_UNIT_VALUES),
+  reorderLevel: z.coerce.number().min(0, "Reorder level must be 0 or more").default(0),
+  location: z.string().trim().max(100).optional().default(""),
+  preferredSupplierId: z.string().optional().nullable(),
+  notes: z.string().trim().max(1000).optional().default(""),
+  isActive: z.boolean().optional().default(true),
+  // Only used when creating an item.
+  openingQty: z.coerce.number().min(0, "Opening quantity must be 0 or more").optional().default(0),
+  openingUnitCost: z.coerce.number().min(0, "Cost must be 0 or more").optional().default(0),
+});
+
+export const supplierSchema = z.object({
+  name: z.string().trim().min(2, "Supplier name is required").max(120),
+  contactPerson: z.string().trim().max(100).optional().default(""),
+  phone: z.string().trim().max(30).optional().default(""),
+  email: z.string().trim().email("Valid email is required").or(z.literal("")).optional().default(""),
+  gstNumber: z.string().trim().max(20).optional().default(""),
+  address: z.string().trim().max(500).optional().default(""),
+  notes: z.string().trim().max(1000).optional().default(""),
+  isActive: z.boolean().optional().default(true),
+});
+
+const movementBase = {
+  itemId: z.string().min(1, "Select a stock item"),
+  date: z.string().optional(),
+  notes: z.string().trim().max(500).optional().default(""),
+};
+
+export const stockMovementSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("purchase"),
+    ...movementBase,
+    quantity: qty.refine((v) => v > 0, "Quantity must be greater than 0"),
+    unitCost: z.coerce.number().min(0, "Unit cost must be 0 or more"),
+    supplierId: z.string().optional().nullable(),
+    billNumber: z.string().trim().max(50).optional().default(""),
+  }),
+  z.object({
+    type: z.literal("issue"),
+    ...movementBase,
+    quantity: qty.refine((v) => v > 0, "Quantity must be greater than 0"),
+    orderId: z.string().min(1, "Select the order this material is used for"),
+  }),
+  z.object({
+    type: z.literal("return"),
+    ...movementBase,
+    quantity: qty.refine((v) => v > 0, "Quantity must be greater than 0"),
+    orderId: z.string().min(1, "Select the order the material is returned from"),
+  }),
+  z.object({
+    type: z.literal("adjustment"),
+    ...movementBase,
+    // Signed: positive adds stock, negative removes it.
+    quantity: qty.refine((v) => v !== 0, "Adjustment quantity cannot be 0"),
+    reason: z.enum(["damage", "wastage", "count-correction", "opening-stock", "other"]),
+    notes: z.string().trim().min(3, "Please explain the adjustment").max(500),
+  }),
+]);
+
+export type StockMovementInput = z.infer<typeof stockMovementSchema>;

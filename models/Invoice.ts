@@ -3,6 +3,7 @@ import type { IOrderItem } from "@/models/Order";
 
 export interface IInvoice extends Document {
   invoiceNumber: string;
+  invoiceType: "with-gst" | "without-gst";
   client: Types.ObjectId;
   order?: Types.ObjectId | null;
   items: IOrderItem[];
@@ -33,6 +34,11 @@ const InvoiceItemSchema = new Schema<IOrderItem>(
 const InvoiceSchema = new Schema<IInvoice>(
   {
     invoiceNumber: { type: String, required: true, unique: true, trim: true },
+    invoiceType: {
+      type: String,
+      enum: ["with-gst", "without-gst"],
+      default: "with-gst",
+    },
     client: { type: Schema.Types.ObjectId, ref: "Client", required: true },
     order: { type: Schema.Types.ObjectId, ref: "Order", default: null },
     items: { type: [InvoiceItemSchema], default: [] },

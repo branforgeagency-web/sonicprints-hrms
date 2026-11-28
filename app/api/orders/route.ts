@@ -5,6 +5,7 @@ import { Order } from "@/models/Order";
 import { orderSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { calculateTotals } from "@/lib/utils/totals";
+import { getOrderMaterialCosts } from "@/services/stock.service";
 
 export async function GET(request: Request) {
   try {
@@ -22,7 +23,11 @@ export async function GET(request: Request) {
       .sort({ createdAt: -1 })
       .lean();
 
-    return NextResponse.json({ orders });
+    // Material cost from stock issued to each order (issues minus returns).
+    const materialCosts = await getOrderMaterialCosts(orders.map((o) => o._id));
+    return NextResponse.json({
+      orders: orders.map((o) => ({ ...o, materialCost: materialCosts.get(String(o._id)) ?? 0 })),
+    });
   } catch (error) {
     return handleApiError(error);
   }

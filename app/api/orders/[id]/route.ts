@@ -3,6 +3,7 @@ import { requireRoles } from "@/lib/auth/session";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Order } from "@/models/Order";
 import { Invoice } from "@/models/Invoice";
+import { StockMovement } from "@/models/StockMovement";
 import { orderSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { pickProvided } from "@/lib/utils/patch";
@@ -59,6 +60,12 @@ export async function DELETE(
     await requireRoles(["admin"]);
     const { id } = await context.params;
     await connectDB();
+    if (await StockMovement.exists({ order: id })) {
+      return NextResponse.json(
+        { error: "Stock has been issued to this order. Cancel the order instead of deleting it." },
+        { status: 409 }
+      );
+    }
     if (await Invoice.exists({ order: id })) {
       return NextResponse.json(
         { error: "This order has an invoice. Cancel the order instead of deleting it." },

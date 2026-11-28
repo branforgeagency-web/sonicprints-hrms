@@ -7,9 +7,11 @@ import {
   FolderKanban,
   Receipt,
   IndianRupee,
+  AlertTriangle,
 } from "lucide-react";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { LowStockCard } from "@/components/dashboard/low-stock-card";
 import { CashflowChart, DepartmentChart } from "@/components/charts/dashboard-charts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge, statusVariant } from "@/components/ui/badge";
@@ -71,7 +73,9 @@ export default async function AdminDashboardPage() {
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <LowStockCard />
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Active Projects"
             value={metrics.activeProjects}
@@ -88,6 +92,13 @@ export default async function AdminDashboardPage() {
             value={metrics.pendingExpenses}
             icon={<Receipt className="h-5 w-5" />}
             accentClass="bg-rose-50 text-rose-600"
+          />
+          <StatCard
+            title="Low Stock Alerts"
+            value={metrics.lowStockCount}
+            subtitle="Items at or below threshold"
+            icon={<AlertTriangle className="h-5 w-5" />}
+            accentClass="bg-amber-50 text-amber-700"
           />
         </div>
 

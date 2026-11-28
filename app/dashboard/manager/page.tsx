@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { StatCard } from "@/components/dashboard/stat-card";
+import { LowStockCard } from "@/components/dashboard/low-stock-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge, statusVariant } from "@/components/ui/badge";
 import {
@@ -61,6 +62,8 @@ export default async function ManagerDashboardPage() {
             accentClass="bg-amber-50 text-amber-600"
           />
         </div>
+
+        <LowStockCard />
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>

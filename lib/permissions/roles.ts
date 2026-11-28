@@ -38,6 +38,8 @@ export type Permission =
   | "invoices:read"
   | "invoices:write"
   | "reports:read"
+  | "stock:read"
+  | "stock:write"
   | "settings:manage";
 
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
@@ -72,6 +74,8 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "invoices:read",
     "invoices:write",
     "reports:read",
+    "stock:read",
+    "stock:write",
     "settings:manage",
   ],
   hr: [
@@ -114,6 +118,8 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "tasks:write",
     "expenses:read",
     "expenses:write",
+    "stock:read",
+    "stock:write",
   ],
   employee: [
     "dashboard:employee",
@@ -161,7 +167,11 @@ export function canAccessRoute(role: UserRole, pathname: string): boolean {
   ) {
     return role === "admin";
   }
-  if (pathname.startsWith("/clients") || pathname.startsWith("/orders")) {
+  if (
+    pathname.startsWith("/clients") ||
+    pathname.startsWith("/orders") ||
+    pathname.startsWith("/stock")
+  ) {
     return role === "admin" || role === "manager";
   }
   if (pathname.startsWith("/employees")) {

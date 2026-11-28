@@ -9,6 +9,7 @@ import { Project } from "@/models/Project";
 import { Task } from "@/models/Task";
 import { Expense } from "@/models/Expense";
 import { Invoice } from "@/models/Invoice";
+import { StockItem } from "@/models/StockItem";
 import { APP_TIMEZONE, businessDate } from "@/lib/utils/dates";
 import { markOverdueInvoices } from "@/services/invoice.service";
 import { findCurrentAttendance } from "@/services/attendance.service";
@@ -35,6 +36,7 @@ export async function getAdminDashboardData() {
     pendingExpenses,
     paidInvoices,
     overdueInvoices,
+    lowStockCount,
     recentOrders,
     recentInvoices,
     departmentAgg,
@@ -54,6 +56,7 @@ export async function getAdminDashboardData() {
       { $group: { _id: null, total: { $sum: "$totalAmount" } } },
     ]),
     Invoice.countDocuments({ status: "overdue" }),
+    StockItem.countDocuments({ isActive: true, $expr: { $lte: ["$currentQty", "$reorderLevel"] } }),
     Order.find().populate("client", "company name").sort({ createdAt: -1 }).limit(5).lean(),
     Invoice.find().populate("client", "company name").sort({ createdAt: -1 }).limit(5).lean(),
     Employee.aggregate([
@@ -123,6 +126,7 @@ export async function getAdminDashboardData() {
       pendingExpenses,
       totalRevenue: paidInvoices[0]?.total ?? 0,
       overdueInvoices,
+      lowStockCount,
     },
     departmentDistribution: departmentAgg.map((d) => ({
       department: d._id || "Unassigned",

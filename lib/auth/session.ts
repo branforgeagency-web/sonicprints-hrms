@@ -28,11 +28,43 @@ export async function verifyPassword(
   return bcrypt.compare(password, hash);
 }
 
+/**
+ * Reads the session cookie AND re-checks the employee in the database, so that
+ * role changes, terminations and deletions take effect immediately instead of
+ * waiting for the 7-day token to expire. (proxy.ts uses token.ts only, so this
+ * database check never runs in the proxy.)
+ */
 export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
-  return verifySessionToken(token);
+  const payload = await verifySessionToken(token);
+  if (!payload) return null;
+
+  try {
+    const [{ connectDB }, { Employee }] = await Promise.all([
+      import("@/lib/mongodb/connect"),
+      import("@/models/Employee"),
+    ]);
+    await connectDB();
+    const employee = await Employee.findById(payload.employeeId)
+      .select("name email role department status")
+      .lean();
+    if (!employee) return null;
+    if (employee.status === "terminated" || employee.status === "resigned") {
+      return null;
+    }
+    return {
+      ...payload,
+      name: employee.name,
+      email: employee.email,
+      role: employee.role,
+      department: employee.department,
+    };
+  } catch (error) {
+    console.error("[Session] Failed to refresh session from database", error);
+    return null;
+  }
 }
 
 export async function setSessionCookie(token: string): Promise<void> {

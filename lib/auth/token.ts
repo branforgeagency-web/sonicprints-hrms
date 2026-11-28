@@ -13,11 +13,20 @@ export interface SessionPayload {
   department: string;
 }
 
+const DEV_FALLBACK_SECRET = "sonicprints-dev-only-secret-not-for-production-use";
+
 function getJwtSecret(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET ||
-    "sonicprints-dev-fallback-secret-change-in-production-32chars";
-  return new TextEncoder().encode(secret);
+  const secret = process.env.JWT_SECRET;
+  if (secret && secret.length >= 32) {
+    return new TextEncoder().encode(secret);
+  }
+  if (process.env.NODE_ENV === "production") {
+    // Never sign or accept tokens with a guessable secret in production.
+    throw new Error(
+      "JWT_SECRET must be set to a random string of at least 32 characters in production."
+    );
+  }
+  return new TextEncoder().encode(DEV_FALLBACK_SECRET);
 }
 
 export async function signSessionToken(payload: SessionPayload): Promise<string> {

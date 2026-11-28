@@ -2,11 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   SESSION_COOKIE_NAME,
   verifySessionToken,
-} from "@/lib/auth/session";
+} from "./lib/auth/token";
 import {
   canAccessRoute,
   getDefaultDashboardPath,
-} from "@/lib/permissions/roles";
+} from "./lib/permissions/roles";
 
 const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/setup", "/api/auth/status", "/api/health"];
 

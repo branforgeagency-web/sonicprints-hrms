@@ -13,7 +13,6 @@ export interface IExpense extends Document {
   amount: number;
   date: Date;
   submittedBy: Types.ObjectId;
-  project?: Types.ObjectId | null;
   receiptUrl: string;
   status: "pending" | "approved" | "rejected" | "reimbursed";
   approvedBy?: Types.ObjectId;
@@ -41,7 +40,6 @@ const ExpenseSchema = new Schema<IExpense>(
     amount: { type: Number, required: true, min: 0 },
     date: { type: Date, required: true },
     submittedBy: { type: Schema.Types.ObjectId, ref: "Employee", required: true },
-    project: { type: Schema.Types.ObjectId, ref: "Project", default: null },
     receiptUrl: { type: String, default: "" },
     status: {
       type: String,

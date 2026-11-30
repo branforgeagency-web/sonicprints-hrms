@@ -12,7 +12,7 @@ import {
   Td,
 } from "@/components/ui/table";
 import { getEmployeeDashboardData } from "@/services/dashboard.service";
-import { formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export default async function EmployeeDashboardPage() {
             Welcome, {session.name}
           </h1>
           <p className="text-sm text-[#5c665e]">
-            Your daily attendance, assigned tasks, and leave requests.
+            Your daily attendance, recent sales, and leave requests.
           </p>
         </div>
 
@@ -39,37 +39,43 @@ export default async function EmployeeDashboardPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>My Assigned Tasks</CardTitle>
+              <CardTitle>My Recent Sales</CardTitle>
             </CardHeader>
             <CardContent>
-              {data.myTasks.length === 0 ? (
-                <p className="text-sm text-[#5c665e]">No tasks assigned to you.</p>
+              {data.mySales.length === 0 ? (
+                <p className="text-sm text-[#5c665e]">No sales entered by you yet.</p>
               ) : (
-                <DataTableWrapper label="My assigned tasks">
+                <DataTableWrapper label="My recent sales">
                   <TableHead>
                     <tr>
-                      <Th>Task</Th>
-                      <Th>Project</Th>
-                      <Th>Due Date</Th>
-                      <Th>Status</Th>
+                      <Th>Date</Th>
+                      <Th>Customer</Th>
+                      <Th>Total</Th>
+                      <Th>Balance</Th>
                     </tr>
                   </TableHead>
                   <tbody>
-                    {data.myTasks.map((t: {
+                    {data.mySales.map((s: {
                       _id: string;
-                      title: string;
-                      dueDate?: string;
-                      status: string;
-                      project?: { name?: string };
+                      date: string;
+                      customerName: string;
+                      product: string;
+                      total: number;
+                      balance: number;
                     }) => (
-                      <TableRow key={t._id}>
-                        <Td className="font-medium">{t.title}</Td>
-                        <Td>{t.project?.name || "—"}</Td>
-                        <Td>{formatDate(t.dueDate)}</Td>
+                      <TableRow key={s._id}>
+                        <Td>{formatDate(s.date)}</Td>
                         <Td>
-                          <Badge variant={statusVariant(t.status)}>
-                            {t.status}
-                          </Badge>
+                          <div className="font-medium">{s.customerName}</div>
+                          <div className="text-xs text-[#5c665e]">{s.product}</div>
+                        </Td>
+                        <Td>{formatCurrency(s.total)}</Td>
+                        <Td>
+                          {s.balance > 0 ? (
+                            <Badge variant="destructive">{formatCurrency(s.balance)}</Badge>
+                          ) : (
+                            <Badge variant="success">Paid</Badge>
+                          )}
                         </Td>
                       </TableRow>
                     ))}

@@ -6,6 +6,7 @@ import { invoiceSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { calculateTotals } from "@/lib/utils/totals";
 import { markOverdueInvoices } from "@/services/invoice.service";
+import { NOT_NON_GST } from "@/lib/auth/non-gst";
 
 export async function GET(request: Request) {
   try {
@@ -13,13 +14,12 @@ export async function GET(request: Request) {
     await connectDB();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
-    const invoiceType = searchParams.get("invoiceType");
 
     await markOverdueInvoices();
 
-    const query: Record<string, unknown> = {};
+    // Without-GST bills live only in the separate /non-gst area.
+    const query: Record<string, unknown> = { ...NOT_NON_GST };
     if (status && status !== "all") query.status = status;
-    if (invoiceType && invoiceType !== "all") query.invoiceType = invoiceType;
 
     const invoices = await Invoice.find(query)
       .populate("client", "name company email address gstNumber")
@@ -37,10 +37,10 @@ export async function POST(request: Request) {
   try {
     const session = await requireRoles(["admin"]);
     const body = await request.json();
-    const input = invoiceSchema.parse(body);
+    // The main app only creates GST invoices.
+    const input = { ...invoiceSchema.parse(body), invoiceType: "with-gst" as const };
 
-    const effectiveTaxRate =
-      input.invoiceType === "without-gst" ? 0 : input.taxRate;
+    const effectiveTaxRate = input.taxRate;
 
     const { items, subtotal, taxAmount, totalAmount } = calculateTotals(
       input.items,

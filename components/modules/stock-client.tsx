@@ -26,9 +26,9 @@ import {
 import { formatCurrency } from "@/lib/utils";
 import type { UserRole } from "@/lib/permissions/roles";
 import {
-  CATEGORY_OPTIONS,
   formatQty,
   useApi,
+  useStockOptions,
   type StockItemRow,
   type SupplierRow,
   type OrderOption,
@@ -37,6 +37,9 @@ import {
 import { ItemDialog } from "@/components/modules/stock/item-dialog";
 import { MovementDialog } from "@/components/modules/stock/movement-dialog";
 import { SupplierDialog } from "@/components/modules/stock/supplier-dialog";
+import { RegisterView } from "@/components/modules/stock/register-view";
+import { ListsDialog } from "@/components/modules/stock/lists-dialog";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 
 interface SummaryData {
   totalItems: number;
@@ -46,6 +49,7 @@ interface SummaryData {
 }
 
 export function StockClient({ currentUserRole }: { currentUserRole: UserRole }) {
+  const [view, setView] = React.useState<"inventory" | "register">("inventory");
   const [search, setSearch] = React.useState("");
   const [category, setCategory] = React.useState("all");
   const [lowStockOnly, setLowStockOnly] = React.useState(false);
@@ -58,7 +62,10 @@ export function StockClient({ currentUserRole }: { currentUserRole: UserRole }) 
   const [movementType, setMovementType] = React.useState<MovementType>("purchase");
 
   const [supplierDialogOpen, setSupplierDialogOpen] = React.useState(false);
+  const [listsDialogOpen, setListsDialogOpen] = React.useState(false);
   const [editingSupplier, setEditingSupplier] = React.useState<SupplierRow | null>(null);
+
+  const { options, reload: reloadOptions, labelFor } = useStockOptions();
 
   const isAdmin = currentUserRole === "admin";
   const canManage = currentUserRole === "admin" || currentUserRole === "manager";
@@ -136,6 +143,11 @@ export function StockClient({ currentUserRole }: { currentUserRole: UserRole }) 
               <Download className="h-4 w-4" />
               Export Excel
             </a>
+          )}
+          {isAdmin && (
+            <Button variant="outline" onClick={() => setListsDialogOpen(true)}>
+              Manage Lists
+            </Button>
           )}
           {canManage && (
             <>
@@ -218,144 +230,185 @@ export function StockClient({ currentUserRole }: { currentUserRole: UserRole }) 
         </div>
       )}
 
-      {/* Search & Filters */}
-      <search className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[240px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-          <Input
-            placeholder="Search by item name, SKU, or location..."
-            className="pl-9"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <Select
-          className="w-44"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          aria-label="Filter by category"
-        >
-          <option value="all">All Categories</option>
-          {CATEGORY_OPTIONS.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </Select>
-        <Button
-          variant={lowStockOnly ? "default" : "outline"}
-          onClick={() => setLowStockOnly((v) => !v)}
-        >
-          <AlertTriangle className="h-4 w-4" />
-          Low Stock ({summary.lowStockCount})
-        </Button>
-      </search>
+      {/* View switch */}
+      <div role="tablist" aria-label="Stock views" className="inline-flex rounded-lg border border-[#d6d2c8] bg-white p-1">
+        {([
+          ["inventory", "Inventory"],
+          ["register", "Monthly Register"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => {
+              setView(key);
+              if (key === "inventory") refreshAll();
+            }}
+            className={
+              view === key
+                ? "rounded-md bg-[#0d1f14] px-4 py-1.5 text-sm font-medium text-white"
+                : "rounded-md px-4 py-1.5 text-sm font-medium text-[#465249] hover:bg-[#f5f3ee]"
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-      <DataTableWrapper label="Stock inventory table">
-        <TableHead>
-          <tr>
-            <Th>SKU</Th>
-            <Th>Item</Th>
-            <Th>Category</Th>
-            <Th>Current Qty</Th>
-            <Th>Reorder At</Th>
-            <Th>Status</Th>
-            {isAdmin && <Th>Avg Cost</Th>}
-            {canManage && <Th className="text-right">Actions</Th>}
-          </tr>
-        </TableHead>
-        <tbody>
-          {loading ? (
-            <TableRow>
-              <Td colSpan={8} className="py-8 text-center text-[#5c665e]">
-                Loading stock items...
-              </Td>
-            </TableRow>
-          ) : items.length === 0 ? (
-            <TableRow>
-              <Td colSpan={8} className="py-8 text-center text-[#5c665e]">
-                No stock items found.
-              </Td>
-            </TableRow>
-          ) : (
-            items.map((item) => {
-              const isOut = item.currentQty <= 0;
-              const isLow = !isOut && item.isLow;
-              return (
-                <TableRow
-                  key={item._id}
-                  className={
-                    isOut ? "bg-red-50/40" : isLow ? "bg-amber-50/40" : undefined
-                  }
-                >
-                  <Td className="font-mono text-xs font-medium">{item.sku}</Td>
-                  <Td>
-                    <div className="font-medium text-[#0d1f14]">{item.name}</div>
-                    <div className="text-xs text-[#5c665e]">
-                      {item.location || "Main Store"}
-                      {item.preferredSupplier?.name
-                        ? ` · ${item.preferredSupplier.name}`
-                        : ""}
-                    </div>
-                  </Td>
-                  <Td className="capitalize">{item.category}</Td>
-                  <Td className="font-semibold tabular-nums">
-                    {formatQty(item.currentQty)} {item.unit}
-                  </Td>
-                  <Td className="text-[#5c665e] tabular-nums">
-                    {formatQty(item.reorderLevel)} {item.unit}
-                  </Td>
-                  <Td>
-                    {isOut ? (
-                      <Badge variant="destructive">Out of Stock</Badge>
-                    ) : isLow ? (
-                      <Badge variant="warning">Low Stock</Badge>
-                    ) : (
-                      <Badge variant="success">In Stock</Badge>
-                    )}
-                  </Td>
-                  {isAdmin && <Td>{formatCurrency(item.avgCost)}</Td>}
-                  {canManage && (
-                    <Td className="text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setMovementItem(item);
-                            setMovementType("purchase");
-                            setMovementDialogOpen(true);
-                          }}
-                        >
-                          <ArrowDownUp className="h-3.5 w-3.5" />
-                          Update Stock
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => {
-                            setEditingItem(item);
-                            setItemDialogOpen(true);
-                          }}
-                          aria-label={`Edit ${item.name}`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
+      {view === "register" ? (
+        <RegisterView canEdit={canManage} canExport={canManage} categories={options.categories} />
+      ) : (
+        <>
+      {/* Search & Filters */}
+        <search className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <Input
+              placeholder="Search by item name, SKU, or location..."
+              className="pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <Select
+            className="w-44"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            aria-label="Filter by category"
+          >
+            <option value="all">All Categories</option>
+            {options.categories.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
+          <Button
+            variant={lowStockOnly ? "default" : "outline"}
+            onClick={() => setLowStockOnly((v) => !v)}
+          >
+            <AlertTriangle className="h-4 w-4" />
+            Low Stock ({summary.lowStockCount})
+          </Button>
+        </search>
+  
+        <DataTableWrapper label="Stock inventory table">
+          <TableHead>
+            <tr>
+              <Th>SKU</Th>
+              <Th>Item</Th>
+              <Th>Category</Th>
+              <Th>Current Qty</Th>
+              <Th>Reorder At</Th>
+              <Th>Status</Th>
+              {isAdmin && <Th>Avg Cost</Th>}
+              {canManage && <Th className="text-right">Actions</Th>}
+            </tr>
+          </TableHead>
+          <tbody>
+            {loading ? (
+              <TableRow>
+                <Td colSpan={8} className="py-8 text-center text-[#5c665e]">
+                  Loading stock items...
+                </Td>
+              </TableRow>
+            ) : items.length === 0 ? (
+              <TableRow>
+                <Td colSpan={8} className="py-8 text-center text-[#5c665e]">
+                  No stock items found.
+                </Td>
+              </TableRow>
+            ) : (
+              items.map((item) => {
+                const isOut = item.currentQty <= 0;
+                const isLow = !isOut && item.isLow;
+                return (
+                  <TableRow
+                    key={item._id}
+                    className={
+                      isOut ? "bg-red-50/40" : isLow ? "bg-amber-50/40" : undefined
+                    }
+                  >
+                    <Td className="font-mono text-xs font-medium">{item.sku}</Td>
+                    <Td>
+                      <div className="font-medium text-[#0d1f14]">{item.name}</div>
+                      <div className="text-xs text-[#5c665e]">
+                        {item.location || "Main Store"}
+                        {item.preferredSupplier?.name
+                          ? ` · ${item.preferredSupplier.name}`
+                          : ""}
                       </div>
                     </Td>
-                  )}
-                </TableRow>
-              );
-            })
-          )}
-        </tbody>
-      </DataTableWrapper>
+                    <Td>{labelFor("category", item.category)}</Td>
+                    <Td className="font-semibold tabular-nums">
+                      {formatQty(item.currentQty)} {item.unit}
+                    </Td>
+                    <Td className="text-[#5c665e] tabular-nums">
+                      {formatQty(item.reorderLevel)} {item.unit}
+                    </Td>
+                    <Td>
+                      {isOut ? (
+                        <Badge variant="destructive">Out of Stock</Badge>
+                      ) : isLow ? (
+                        <Badge variant="warning">Low Stock</Badge>
+                      ) : (
+                        <Badge variant="success">In Stock</Badge>
+                      )}
+                    </Td>
+                    {isAdmin && <Td>{formatCurrency(item.avgCost)}</Td>}
+                    {canManage && (
+                      <Td className="text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setMovementItem(item);
+                              setMovementType("purchase");
+                              setMovementDialogOpen(true);
+                            }}
+                          >
+                            <ArrowDownUp className="h-3.5 w-3.5" />
+                            Update Stock
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingItem(item);
+                              setItemDialogOpen(true);
+                            }}
+                            aria-label={`Edit ${item.name}`}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          {isAdmin && (
+                            <RowDeleteButton
+                              url={`/api/stock/items/${item._id}`}
+                              label={`stock item ${item.name}`}
+                              extraWarning="Items with stock history can't be deleted; mark them inactive instead."
+                              onDeleted={refreshAll}
+                            />
+                          )}
+                        </div>
+                      </Td>
+                    )}
+                  </TableRow>
+                );
+              })
+            )}
+          </tbody>
+        </DataTableWrapper>
+        </>
+      )}
 
       <ItemDialog
         open={itemDialogOpen}
         onClose={() => setItemDialogOpen(false)}
         editing={editingItem}
         suppliers={suppliers}
+        options={options}
+        onOptionsChanged={reloadOptions}
         onSaved={refreshAll}
       />
 
@@ -368,6 +421,13 @@ export function StockClient({ currentUserRole }: { currentUserRole: UserRole }) 
         initialItemId={movementItem?._id ?? ""}
         initialType={movementType}
         onSaved={refreshAll}
+      />
+
+      <ListsDialog
+        open={listsDialogOpen}
+        onClose={() => setListsDialogOpen(false)}
+        options={options}
+        onChanged={reloadOptions}
       />
 
       <SupplierDialog

@@ -5,13 +5,13 @@ import { Leave } from "@/models/Leave";
 import { Payroll } from "@/models/Payroll";
 import { Client } from "@/models/Client";
 import { Order } from "@/models/Order";
-import { Project } from "@/models/Project";
-import { Task } from "@/models/Task";
+import { Sale } from "@/models/Sale";
 import { Expense } from "@/models/Expense";
 import { Invoice } from "@/models/Invoice";
 import { StockItem } from "@/models/StockItem";
 import { APP_TIMEZONE, businessDate } from "@/lib/utils/dates";
 import { markOverdueInvoices } from "@/services/invoice.service";
+import { NOT_NON_GST } from "@/lib/auth/non-gst";
 import { findCurrentAttendance } from "@/services/attendance.service";
 
 const PRESENT_STATUSES: Array<"present" | "late" | "remote" | "half-day"> = ["present", "late", "remote", "half-day"];
@@ -32,7 +32,7 @@ export async function getAdminDashboardData() {
     pendingLeaves,
     totalClients,
     activeOrders,
-    activeProjects,
+    todaySalesAgg,
     pendingExpenses,
     paidInvoices,
     overdueInvoices,
@@ -49,22 +49,26 @@ export async function getAdminDashboardData() {
     Leave.countDocuments({ status: "pending" }),
     Client.countDocuments({ status: "active" }),
     Order.countDocuments({ status: { $in: ["pending", "in-production", "quality-check"] } }),
-    Project.countDocuments({ status: { $in: ["planning", "active"] } }),
+    Sale.aggregate<{ total: number; count: number }>([
+      { $match: { date: today } },
+      { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } },
+    ]),
     Expense.countDocuments({ status: "pending" }),
+    // Without-GST bills are password-protected, so they are left out of dashboard figures.
     Invoice.aggregate([
-      { $match: { status: "paid" } },
+      { $match: { status: "paid", ...NOT_NON_GST } },
       { $group: { _id: null, total: { $sum: "$totalAmount" } } },
     ]),
-    Invoice.countDocuments({ status: "overdue" }),
+    Invoice.countDocuments({ status: "overdue", ...NOT_NON_GST }),
     StockItem.countDocuments({ isActive: true, $expr: { $lte: ["$currentQty", "$reorderLevel"] } }),
     Order.find().populate("client", "company name").sort({ createdAt: -1 }).limit(5).lean(),
-    Invoice.find().populate("client", "company name").sort({ createdAt: -1 }).limit(5).lean(),
+    Invoice.find(NOT_NON_GST).populate("client", "company name").sort({ createdAt: -1 }).limit(5).lean(),
     Employee.aggregate([
       { $group: { _id: "$department", count: { $sum: 1 } } },
       { $sort: { count: -1 } },
     ]),
     Invoice.aggregate([
-      { $match: { status: "paid" } },
+      { $match: { status: "paid", ...NOT_NON_GST } },
       { $addFields: { revenueDate: { $ifNull: ["$paidDate", "$issueDate"] } } },
       {
         $group: {
@@ -122,7 +126,7 @@ export async function getAdminDashboardData() {
       pendingLeaves,
       totalClients,
       activeOrders,
-      activeProjects,
+      todaySales: { total: todaySalesAgg[0]?.total ?? 0, count: todaySalesAgg[0]?.count ?? 0 },
       pendingExpenses,
       totalRevenue: paidInvoices[0]?.total ?? 0,
       overdueInvoices,
@@ -206,38 +210,24 @@ export async function getHrDashboardData() {
   };
 }
 
-export async function getManagerDashboardData(managerId: string) {
+export async function getManagerDashboardData() {
   await connectDB();
+  const today = todayStartUTC();
 
-  const managedProjectIds = await Project.find({ manager: managerId }).distinct("_id");
-  const taskFilter = {
-    $or: [
-      { project: { $in: managedProjectIds } },
-      { assignedBy: managerId },
-      { assignee: managerId },
-    ],
-  };
-
-  const [
-    projects,
-    tasks,
-    openTaskCount,
-    activeOrders,
-    pendingLeaves,
-    orderStatusAgg,
-  ] = await Promise.all([
-    Project.find({ $or: [{ manager: managerId }, { teamMembers: managerId }] })
-      .populate("client", "company name")
-      .sort({ createdAt: -1 })
+  const [todaySalesAgg, dueAgg, recentSales, activeOrders, pendingLeaves, orderStatusAgg] = await Promise.all([
+    Sale.aggregate<{ total: number; count: number }>([
+      { $match: { date: today } },
+      { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } },
+    ]),
+    Sale.aggregate<{ total: number; count: number }>([
+      { $match: { balance: { $gt: 0 } } },
+      { $group: { _id: null, total: { $sum: "$balance" }, count: { $sum: 1 } } },
+    ]),
+    Sale.find()
+      .select("saleNumber date customerName product total balance staffName")
+      .sort({ date: -1, createdAt: -1 })
       .limit(10)
       .lean(),
-    Task.find(taskFilter)
-      .populate("project", "name code")
-      .populate("assignee", "name employeeCode")
-      .sort({ createdAt: -1 })
-      .limit(15)
-      .lean(),
-    Task.countDocuments({ ...taskFilter, status: { $ne: "done" } }),
     Order.find({ status: { $in: ["pending", "in-production", "quality-check"] } })
       .populate("client", "company name")
       .sort({ dueDate: 1 })
@@ -251,13 +241,12 @@ export async function getManagerDashboardData(managerId: string) {
 
   return {
     metrics: {
-      totalProjects: projects.length,
-      openTasks: openTaskCount,
+      todaySales: { total: todaySalesAgg[0]?.total ?? 0, count: todaySalesAgg[0]?.count ?? 0 },
+      balanceDue: { total: dueAgg[0]?.total ?? 0, count: dueAgg[0]?.count ?? 0 },
       activeOrdersCount: activeOrders.length,
       pendingLeaves,
     },
-    projects: JSON.parse(JSON.stringify(projects)),
-    tasks: JSON.parse(JSON.stringify(tasks)),
+    recentSales: JSON.parse(JSON.stringify(recentSales)),
     activeOrders: JSON.parse(JSON.stringify(activeOrders)),
     orderStatusDistribution: orderStatusAgg.map((s) => ({
       status: s._id,
@@ -269,14 +258,14 @@ export async function getManagerDashboardData(managerId: string) {
 export async function getEmployeeDashboardData(employeeId: string) {
   await connectDB();
 
-  const [todayAttendance, recentAttendance, myLeaves, myTasks] =
+  const [todayAttendance, recentAttendance, myLeaves, mySales] =
     await Promise.all([
       findCurrentAttendance(employeeId).then((r) => (r ? r.toObject() : null)),
       Attendance.find({ employee: employeeId }).sort({ date: -1 }).limit(10).lean(),
       Leave.find({ employee: employeeId }).sort({ createdAt: -1 }).limit(5).lean(),
-      Task.find({ assignee: employeeId })
-        .populate("project", "name code")
-        .sort({ createdAt: -1 })
+      Sale.find({ staff: employeeId })
+        .select("saleNumber date customerName product total balance")
+        .sort({ date: -1, createdAt: -1 })
         .limit(10)
         .lean(),
     ]);
@@ -285,6 +274,6 @@ export async function getEmployeeDashboardData(employeeId: string) {
     todayAttendance: JSON.parse(JSON.stringify(todayAttendance)),
     recentAttendance: JSON.parse(JSON.stringify(recentAttendance)),
     myLeaves: JSON.parse(JSON.stringify(myLeaves)),
-    myTasks: JSON.parse(JSON.stringify(myTasks)),
+    mySales: JSON.parse(JSON.stringify(mySales)),
   };
 }

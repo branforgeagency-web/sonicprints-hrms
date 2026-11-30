@@ -1,5 +1,6 @@
 import * as React from "react";
 
+/** Built-in fallbacks only; the live lists come from /api/stock/options (useStockOptions). */
 export const CATEGORY_OPTIONS = [
   { value: "paper", label: "Paper" },
   { value: "ink", label: "Ink" },
@@ -70,9 +71,17 @@ export interface StockItemRow {
   preferredSupplier?: { _id: string; name: string; phone?: string } | null;
 }
 
+/** Every ledger type, including daily "usage" entered from the Monthly Register. */
+export type LedgerType = MovementType | "usage";
+
+export const LEDGER_LABELS: Record<LedgerType, string> = {
+  ...MOVEMENT_LABELS,
+  usage: "Daily Use (Register)",
+};
+
 export interface MovementRow {
   _id: string;
-  type: MovementType;
+  type: LedgerType;
   quantity: number;
   unitCost: number;
   totalCost: number;
@@ -154,4 +163,50 @@ export async function sendJson(url: string, method: "POST" | "PATCH" | "DELETE",
   });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, data } as { ok: boolean; data: { error?: string; [k: string]: unknown } };
+}
+
+export interface StockOptionRow {
+  _id: string;
+  kind: "category" | "unit";
+  value: string;
+  label: string;
+  isActive: boolean;
+  itemCount: number;
+}
+
+export interface StockOptionsData {
+  categories: StockOptionRow[];
+  units: StockOptionRow[];
+}
+
+const FALLBACK_OPTIONS: StockOptionsData = {
+  categories: CATEGORY_OPTIONS.map((c) => ({
+    _id: c.value,
+    kind: "category",
+    value: c.value,
+    label: c.label,
+    isActive: true,
+    itemCount: 0,
+  })),
+  units: UNIT_OPTIONS.map((u) => ({ _id: u, kind: "unit", value: u, label: u, isActive: true, itemCount: 0 })),
+};
+
+/** User-editable category / unit lists, shared by the item dialog and filters. */
+export function useStockOptions() {
+  const { data, reload } = useApi<StockOptionsData>(
+    "/api/stock/options",
+    (json) => {
+      const j = json as Partial<StockOptionsData>;
+      return { categories: j.categories ?? [], units: j.units ?? [] };
+    },
+    FALLBACK_OPTIONS
+  );
+  const labelFor = React.useCallback(
+    (kind: "category" | "unit", value: string) => {
+      const list = kind === "category" ? data.categories : data.units;
+      return list.find((o) => o.value === value)?.label ?? value;
+    },
+    [data]
+  );
+  return { options: data, reload, labelFor };
 }

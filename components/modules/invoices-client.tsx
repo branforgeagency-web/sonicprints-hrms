@@ -16,7 +16,8 @@ import {
   Td,
 } from "@/components/ui/table";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { downloadInvoicePDF } from "@/lib/utils/pdf";
+import { downloadInvoicePDF, type CompanyDetails } from "@/lib/utils/pdf";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 
 interface InvoiceRow {
   _id: string;
@@ -53,13 +54,11 @@ export function InvoicesClient({
 }) {
   const [invoices, setInvoices] = React.useState<InvoiceRow[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [typeFilter, setTypeFilter] = React.useState<"all" | "with-gst" | "without-gst">("all");
   const [modalOpen, setModalOpen] = React.useState(false);
 
   const todayStr = new Date().toISOString().slice(0, 10);
-  const [formState, setFormState] = React.useState({
+  const [formState, setFormState] = React.useState(() => ({
     invoiceNumber: `INV-${Date.now().toString().slice(-5)}`,
-    invoiceType: "with-gst" as "with-gst" | "without-gst",
     clientId: clients[0]?._id || "",
     issueDate: todayStr,
     dueDate: todayStr,
@@ -68,24 +67,47 @@ export function InvoicesClient({
     quantity: 1,
     unitPrice: 1000,
     notes: "",
-  });
+  }));
 
-  const loadInvoices = React.useCallback(async () => {
-    setLoading(true);
+
+  const [company, setCompany] = React.useState<CompanyDetails>({});
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await fetch("/api/settings");
+      if (res.ok && !cancelled) setCompany((await res.json()).settings ?? {});
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function downloadPdf(inv: InvoiceRow) {
     try {
-      const params = new URLSearchParams();
-      if (typeFilter !== "all") params.set("invoiceType", typeFilter);
-      const res = await fetch(`/api/invoices?${params.toString()}`);
-      const data = await res.json();
-      if (res.ok) setInvoices(data.invoices || []);
-    } finally {
-      setLoading(false);
+      await downloadInvoicePDF(inv, company);
+    } catch {
+      toast.error("Could not create the PDF");
     }
-  }, [typeFilter]);
+  }
+
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const loadInvoices = React.useCallback(() => setReloadKey((k) => k + 1), []);
 
   React.useEffect(() => {
-    loadInvoices();
-  }, [loadInvoices]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/invoices");
+        const data = await res.json();
+        if (!cancelled && res.ok) setInvoices(data.invoices || []);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -94,11 +116,11 @@ export function InvoicesClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         invoiceNumber: formState.invoiceNumber,
-        invoiceType: formState.invoiceType,
+        invoiceType: "with-gst",
         clientId: formState.clientId,
         issueDate: formState.issueDate,
         dueDate: formState.dueDate,
-        taxRate: formState.invoiceType === "without-gst" ? 0 : formState.taxRate,
+        taxRate: formState.taxRate,
         status: "sent",
         notes: formState.notes,
         items: [
@@ -140,7 +162,7 @@ export function InvoicesClient({
             Invoices &amp; Billing
           </h1>
           <p className="text-sm text-[#5c665e]">
-            Create With GST (Tax Invoice) or Without GST (Non-GST Bill) invoices and export PDFs.
+            Create GST tax invoices and export PDFs.
           </p>
         </div>
         <Button onClick={() => setModalOpen(true)}>
@@ -149,36 +171,10 @@ export function InvoicesClient({
         </Button>
       </div>
 
-      {/* Invoice Type Filter */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant={typeFilter === "all" ? "secondary" : "outline"}
-          onClick={() => setTypeFilter("all")}
-        >
-          All Invoices
-        </Button>
-        <Button
-          size="sm"
-          variant={typeFilter === "with-gst" ? "default" : "outline"}
-          onClick={() => setTypeFilter("with-gst")}
-        >
-          With GST
-        </Button>
-        <Button
-          size="sm"
-          variant={typeFilter === "without-gst" ? "default" : "outline"}
-          onClick={() => setTypeFilter("without-gst")}
-        >
-          Without GST
-        </Button>
-      </div>
-
       <DataTableWrapper label="Invoices table">
         <TableHead>
           <tr>
             <Th>Invoice #</Th>
-            <Th>Type</Th>
             <Th>Client</Th>
             <Th>Issue Date</Th>
             <Th>Due Date</Th>
@@ -191,28 +187,22 @@ export function InvoicesClient({
         <tbody>
           {loading ? (
             <TableRow>
-              <Td colSpan={9} className="py-8 text-center text-[#5c665e]">
+              <Td colSpan={8} className="py-8 text-center text-[#5c665e]">
                 Loading invoices...
               </Td>
             </TableRow>
           ) : invoices.length === 0 ? (
             <TableRow>
-              <Td colSpan={9} className="py-8 text-center text-[#5c665e]">
+              <Td colSpan={8} className="py-8 text-center text-[#5c665e]">
                 No invoices created yet.
               </Td>
             </TableRow>
           ) : (
             invoices.map((inv) => {
-              const isNonGst = inv.invoiceType === "without-gst";
               return (
                 <TableRow key={inv._id}>
                   <Td className="font-mono text-xs font-medium">
                     {inv.invoiceNumber}
-                  </Td>
-                  <Td>
-                    <Badge variant={isNonGst ? "secondary" : "default"}>
-                      {isNonGst ? "Without GST" : "With GST"}
-                    </Badge>
                   </Td>
                   <Td className="font-medium">
                     {inv.client?.company || inv.client?.name || "—"}
@@ -220,7 +210,7 @@ export function InvoicesClient({
                   <Td>{formatDate(inv.issueDate)}</Td>
                   <Td>{formatDate(inv.dueDate)}</Td>
                   <Td className="text-xs text-[#5c665e]">
-                    {isNonGst ? "—" : `${formatCurrency(inv.taxAmount)} (${inv.taxRate}%)`}
+                    {`${formatCurrency(inv.taxAmount)} (${inv.taxRate}%)`}
                   </Td>
                   <Td className="font-semibold">
                     {formatCurrency(inv.totalAmount)}
@@ -233,7 +223,7 @@ export function InvoicesClient({
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => downloadInvoicePDF(inv)}
+                        onClick={() => downloadPdf(inv)}
                       >
                         <FileDown className="h-3.5 w-3.5" />
                         PDF
@@ -244,6 +234,7 @@ export function InvoicesClient({
                           Mark Paid
                         </Button>
                       )}
+                      <RowDeleteButton url={`/api/invoices/${inv._id}`} label={`invoice ${inv.invoiceNumber}`} onDeleted={loadInvoices} />
                     </div>
                   </Td>
                 </TableRow>
@@ -257,55 +248,9 @@ export function InvoicesClient({
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title="Create Invoice"
-        description="Choose With GST for a Tax Invoice or Without GST for a Non-GST bill."
+        description="GST tax invoice."
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>Invoice Type</Label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  setFormState({
-                    ...formState,
-                    invoiceType: "with-gst",
-                    taxRate: formState.taxRate === 0 ? 18 : formState.taxRate,
-                  })
-                }
-                className={`rounded-lg border px-3 py-2.5 text-left text-sm transition-colors cursor-pointer ${
-                  formState.invoiceType === "with-gst"
-                    ? "border-[#b85a14] bg-[#fdf3eb] font-semibold text-[#0d1f14]"
-                    : "border-[#d6d2c8] bg-white text-[#5c665e]"
-                }`}
-              >
-                <div>With GST</div>
-                <div className="text-xs font-normal text-[#5c665e]">
-                  Tax Invoice + GSTIN
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setFormState({
-                    ...formState,
-                    invoiceType: "without-gst",
-                    taxRate: 0,
-                  })
-                }
-                className={`rounded-lg border px-3 py-2.5 text-left text-sm transition-colors cursor-pointer ${
-                  formState.invoiceType === "without-gst"
-                    ? "border-[#b85a14] bg-[#fdf3eb] font-semibold text-[#0d1f14]"
-                    : "border-[#d6d2c8] bg-white text-[#5c665e]"
-                }`}
-              >
-                <div>Without GST</div>
-                <div className="text-xs font-normal text-[#5c665e]">
-                  Non-GST / Cash Bill
-                </div>
-              </button>
-            </div>
-          </div>
-
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="inv-num">Invoice Number</Label>
@@ -404,7 +349,7 @@ export function InvoicesClient({
                 }
               />
             </div>
-            {formState.invoiceType === "with-gst" && (
+            {(
               <div className="space-y-1.5">
                 <Label htmlFor="inv-tax">GST Rate (%)</Label>
                 <Input

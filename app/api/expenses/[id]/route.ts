@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRoles } from "@/lib/auth/session";
+import { requireAuth, requireRoles } from "@/lib/auth/session";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Expense } from "@/models/Expense";
 import { expenseActionSchema } from "@/lib/validations/schemas";
@@ -49,7 +49,6 @@ export async function PATCH(
 
     const expense = await Expense.findByIdAndUpdate(id, update, { new: true })
       .populate("submittedBy", "name employeeCode department")
-      .populate("project", "name code")
       .lean();
 
     if (!expense) {
@@ -66,13 +65,22 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRoles(["admin"]);
+    // Admin can delete any claim; staff can delete their own claim while it is still pending.
+    const session = await requireAuth();
     const { id } = await context.params;
     await connectDB();
-    const deleted = await Expense.findByIdAndDelete(id).lean();
-    if (!deleted) {
+    const claim = await Expense.findById(id).select("submittedBy status").lean();
+    if (!claim) {
       return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     }
+    const isOwner = String(claim.submittedBy) === session.employeeId;
+    if (session.role !== "admin" && !(isOwner && claim.status === "pending")) {
+      return NextResponse.json(
+        { error: isOwner ? "Only pending claims can be deleted. Ask Admin for others." : "Forbidden" },
+        { status: 403 }
+      );
+    }
+    await Expense.deleteOne({ _id: claim._id });
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleApiError(error);

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import type { UserRole } from "@/lib/permissions/roles";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 
 interface AttendanceRecord {
   _id: string;
@@ -54,6 +55,7 @@ export function AttendanceClient({
   });
 
   const canManage = ["admin", "hr", "manager"].includes(currentUserRole);
+  const canDelete = ["admin", "hr"].includes(currentUserRole);
 
   const loadAttendance = React.useCallback(async () => {
     setLoading(true);
@@ -140,18 +142,19 @@ export function AttendanceClient({
             <Th>Check Out</Th>
             <Th>Hours</Th>
             <Th>Status</Th>
+            {canDelete && <Th className="w-12" aria-label="Delete" />}
           </tr>
         </TableHead>
         <tbody>
           {loading ? (
             <TableRow>
-              <Td colSpan={6} className="py-8 text-center text-slate-500">
+              <Td colSpan={7} className="py-8 text-center text-slate-500">
                 Loading attendance records...
               </Td>
             </TableRow>
           ) : records.length === 0 ? (
             <TableRow>
-              <Td colSpan={6} className="py-8 text-center text-slate-500">
+              <Td colSpan={7} className="py-8 text-center text-slate-500">
                 No attendance records found.
               </Td>
             </TableRow>
@@ -171,6 +174,15 @@ export function AttendanceClient({
                 <Td>
                   <Badge variant={statusVariant(rec.status)}>{rec.status}</Badge>
                 </Td>
+                {canDelete && (
+                  <Td className="text-right">
+                    <RowDeleteButton
+                      url={`/api/attendance/${rec._id}`}
+                      label={`attendance of ${rec.employee?.name ?? "employee"} on ${formatDate(rec.date)}`}
+                      onDeleted={loadAttendance}
+                    />
+                  </Td>
+                )}
               </TableRow>
             ))
           )}

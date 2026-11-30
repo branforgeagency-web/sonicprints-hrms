@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { UserRole } from "@/lib/permissions/roles";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 
 interface ExpenseRow {
   _id: string;
@@ -156,18 +157,19 @@ export function ExpensesClient({
             <Th>Receipt</Th>
             <Th>Status</Th>
             {canApprove && <Th className="text-right">Review</Th>}
+            <Th className="w-12" aria-label="Delete" />
           </tr>
         </TableHead>
         <tbody>
           {loading ? (
             <TableRow>
-              <Td colSpan={8} className="py-8 text-center text-slate-500">
+              <Td colSpan={9} className="py-8 text-center text-slate-500">
                 Loading expenses...
               </Td>
             </TableRow>
           ) : expenses.length === 0 ? (
             <TableRow>
-              <Td colSpan={8} className="py-8 text-center text-slate-500">
+              <Td colSpan={9} className="py-8 text-center text-slate-500">
                 No expenses recorded yet.
               </Td>
             </TableRow>
@@ -231,6 +233,11 @@ export function ExpensesClient({
                     )}
                   </Td>
                 )}
+                <Td className="text-right">
+                  {(currentUserRole === "admin" || (ex.submittedBy?._id === currentUserId && ex.status === "pending")) && (
+                    <RowDeleteButton url={`/api/expenses/${ex._id}`} label={`expense claim "${ex.title}"`} onDeleted={loadExpenses} />
+                  )}
+                </Td>
               </TableRow>
             ))
           )}

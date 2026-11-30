@@ -19,7 +19,6 @@ export async function GET(request: Request) {
 
     const expenses = await Expense.find(query)
       .populate("submittedBy", "name employeeCode department")
-      .populate("project", "name code")
       .populate("approvedBy", "name employeeCode")
       .sort({ date: -1, createdAt: -1 })
       .lean();
@@ -43,7 +42,6 @@ export async function POST(request: Request) {
       amount: input.amount,
       date: new Date(input.date),
       submittedBy: session.employeeId,
-      project: input.projectId || null,
       receiptUrl: input.receiptUrl || "",
       notes: input.notes || "",
       status: "pending",
@@ -51,7 +49,6 @@ export async function POST(request: Request) {
 
     const populated = await Expense.findById(expense._id)
       .populate("submittedBy", "name employeeCode department")
-      .populate("project", "name code")
       .lean();
 
     return NextResponse.json({ expense: populated }, { status: 201 });

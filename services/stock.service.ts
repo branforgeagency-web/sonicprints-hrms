@@ -8,6 +8,7 @@ import { AppError } from "@/lib/utils/errors";
 import { searchRegex } from "@/lib/utils/regex";
 import { businessDate, parseBusinessDate } from "@/lib/utils/dates";
 import type { StockMovementInput } from "@/lib/validations/schemas";
+import { assertStockOption } from "@/services/stock-options.service";
 
 const { ObjectId } = mongoose.Types;
 
@@ -108,7 +109,8 @@ export async function getStockSummary() {
 }
 
 async function generateSku(category: string): Promise<string> {
-  const prefix = CATEGORY_PREFIX[category] ?? "STK";
+  const custom = category.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase();
+  const prefix = CATEGORY_PREFIX[category] ?? (custom.length === 3 ? custom : "STK");
   const existing = await StockItem.find({ sku: new RegExp(`^${prefix}-\\d+$`) })
     .select("sku")
     .lean();
@@ -139,6 +141,8 @@ export async function createStockItem(
   if (input.preferredSupplierId && !(await Supplier.exists({ _id: input.preferredSupplierId }))) {
     throw new AppError("Selected supplier not found.");
   }
+  await assertStockOption("category", input.category);
+  await assertStockOption("unit", input.unit);
   const sku = input.sku?.trim() ? input.sku.trim().toUpperCase() : await generateSku(input.category);
 
   const item = await StockItem.create({
@@ -183,6 +187,13 @@ export async function updateStockItem(
   if (!existing) return null;
 
   const update: Record<string, unknown> = { ...input };
+  // Only validate list values that actually change, so items on a since-hidden value can still be edited.
+  if (typeof input.category === "string" && input.category !== existing.category) {
+    await assertStockOption("category", input.category);
+  }
+  if (typeof input.unit === "string" && input.unit !== existing.unit) {
+    await assertStockOption("unit", input.unit);
+  }
   // Quantity and cost can only change through stock movements.
   delete update.currentQty;
   delete update.avgCost;
@@ -227,10 +238,15 @@ export async function deleteStockItem(id: string) {
 // ---------------------------------------------------------------------------
 
 /** Atomically add stock and recompute weighted-average cost. */
-async function addStock(itemId: mongoose.Types.ObjectId, quantity: number, unitCost: number) {
+async function addStock(
+  itemId: mongoose.Types.ObjectId,
+  quantity: number,
+  unitCost: number,
+  requireActive = true
+) {
   const newQty = { $add: ["$currentQty", quantity] };
   return StockItem.collection.findOneAndUpdate(
-    { _id: itemId, isActive: true },
+    requireActive ? { _id: itemId, isActive: true } : { _id: itemId },
     [
       {
         $set: {
@@ -501,4 +517,424 @@ export async function deleteSupplier(id: string) {
     );
   }
   return Supplier.findByIdAndDelete(id).lean();
+}
+
+// ---------------------------------------------------------------------------
+// Monthly Register (day-by-day USED / WASTE / PURCHASED per material)
+// ---------------------------------------------------------------------------
+
+export const REGISTER_KINDS = ["used", "waste", "purchased"] as const;
+export type RegisterKind = (typeof REGISTER_KINDS)[number];
+
+export interface RegisterDay {
+  used: number;
+  waste: number;
+  purchased: number;
+  /** Net of count corrections / opening-stock / other adjustments (signed). */
+  adjusted: number;
+}
+
+export interface RegisterItem {
+  _id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  category: string;
+  reorderLevel: number;
+  isActive: boolean;
+  opening: number;
+  days: Record<number, RegisterDay>;
+  totals: RegisterDay;
+  closing: number;
+}
+
+export interface MonthlyRegister {
+  month: string;
+  daysInMonth: number;
+  /** Last day of the month that can be edited (days after today are locked). 0 = whole month is in the future. */
+  lastEditableDay: number;
+  items: RegisterItem[];
+}
+
+const WASTE_REASONS = ["wastage", "damage"];
+
+/** Aggregation expression that puts each movement in a register bucket. */
+const BUCKET_EXPR = {
+  $switch: {
+    branches: [
+      { case: { $eq: ["$type", "purchase"] }, then: "purchased" },
+      { case: { $in: ["$type", ["issue", "return", "usage"]] }, then: "used" },
+      {
+        case: { $and: [{ $eq: ["$type", "adjustment"] }, { $in: ["$reason", WASTE_REASONS] }] },
+        then: "waste",
+      },
+    ],
+    default: "adjusted",
+  },
+};
+
+/** used/waste are shown as positive "taken out" numbers; purchased/adjusted as "added". */
+const BUCKET_SIGN: Record<keyof RegisterDay, number> = {
+  used: -1,
+  waste: -1,
+  purchased: 1,
+  adjusted: 1,
+};
+
+function parseMonth(month: string) {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) throw new AppError("Month must be in YYYY-MM format.");
+  const year = Number(m[1]);
+  const mon = Number(m[2]);
+  if (mon < 1 || mon > 12) throw new AppError("Invalid month.");
+  const start = new Date(Date.UTC(year, mon - 1, 1));
+  const end = new Date(Date.UTC(year, mon, 1));
+  const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  return { start, end, daysInMonth };
+}
+
+const emptyDay = (): RegisterDay => ({ used: 0, waste: 0, purchased: 0, adjusted: 0 });
+
+export async function getMonthlyRegister(month: string, filters?: { category?: string }): Promise<MonthlyRegister> {
+  await connectDB();
+  const { start, end, daysInMonth } = parseMonth(month);
+
+  const [openingRows, monthRows] = await Promise.all([
+    StockMovement.aggregate<{ _id: mongoose.Types.ObjectId; qty: number }>([
+      { $match: { date: { $lt: start } } },
+      { $group: { _id: "$item", qty: { $sum: "$quantity" } } },
+    ]),
+    StockMovement.aggregate<{
+      _id: { item: mongoose.Types.ObjectId; day: number; bucket: keyof RegisterDay };
+      qty: number;
+    }>([
+      { $match: { date: { $gte: start, $lt: end } } },
+      {
+        $group: {
+          _id: { item: "$item", day: { $dayOfMonth: "$date" }, bucket: BUCKET_EXPR },
+          qty: { $sum: "$quantity" },
+        },
+      },
+    ]),
+  ]);
+
+  const itemsWithActivity = new Set(monthRows.map((r) => String(r._id.item)));
+  const itemQuery: Record<string, unknown> = {
+    $or: [{ isActive: true }, { _id: { $in: [...itemsWithActivity].map((id) => new ObjectId(id)) } }],
+  };
+  if (filters?.category && filters.category !== "all") itemQuery.category = String(filters.category);
+  const items = await StockItem.find(itemQuery)
+    .select("sku name unit category reorderLevel isActive")
+    .sort({ category: 1, name: 1 })
+    .lean();
+
+  const opening = new Map(openingRows.map((r) => [String(r._id), round3(r.qty)]));
+  const byItem = new Map<string, Record<number, RegisterDay>>();
+  for (const r of monthRows) {
+    const key = String(r._id.item);
+    const days = byItem.get(key) ?? {};
+    const day = days[r._id.day] ?? emptyDay();
+    day[r._id.bucket] = round3(day[r._id.bucket] + BUCKET_SIGN[r._id.bucket] * r.qty);
+    days[r._id.day] = day;
+    byItem.set(key, days);
+  }
+
+  const today = businessDate();
+  const lastEditableDay =
+    today.getTime() >= end.getTime() ? daysInMonth : today.getTime() < start.getTime() ? 0 : today.getUTCDate();
+
+  return {
+    month,
+    daysInMonth,
+    lastEditableDay,
+    items: items.map((i) => {
+      const id = String(i._id);
+      const days = byItem.get(id) ?? {};
+      const totals = emptyDay();
+      for (const d of Object.values(days)) {
+        totals.used = round3(totals.used + d.used);
+        totals.waste = round3(totals.waste + d.waste);
+        totals.purchased = round3(totals.purchased + d.purchased);
+        totals.adjusted = round3(totals.adjusted + d.adjusted);
+      }
+      const open = opening.get(id) ?? 0;
+      return {
+        _id: id,
+        sku: i.sku,
+        name: i.name,
+        unit: i.unit,
+        category: i.category,
+        reorderLevel: i.reorderLevel,
+        isActive: i.isActive,
+        opening: open,
+        days,
+        totals,
+        closing: round3(open + totals.purchased - totals.used - totals.waste + totals.adjusted),
+      };
+    }),
+  };
+}
+
+/**
+ * Set one register cell (item + day + kind) to a new total.
+ * The difference from the current total is posted to the ledger as a correction movement,
+ * so the ledger always explains the register and current stock stays in sync.
+ */
+export async function setRegisterCell(
+  input: { itemId: string; date: string; kind: RegisterKind; value: number; unitCost?: number | null },
+  userId: string
+) {
+  await connectDB();
+  const itemId = toObjectId(input.itemId, "stock item");
+  const item = await StockItem.findById(itemId).lean();
+  if (!item) throw new AppError("Stock item not found.", 404);
+  if (!item.isActive) throw new AppError(`${item.name} is inactive. Re-activate it first.`);
+
+  const date = parseBusinessDate(input.date);
+  if (Number.isNaN(date.getTime())) throw new AppError("Invalid date.");
+  if (date.getTime() > businessDate().getTime()) {
+    throw new AppError("Stock entries cannot be dated in the future.");
+  }
+
+  const value = round3(input.value);
+  if (value < 0) throw new AppError("Value cannot be negative.");
+
+  // Current total for this cell, and the part that came from order issues/returns (not editable here).
+  const rows = await StockMovement.aggregate<{
+    _id: { bucket: string; type: string; linked: boolean };
+    qty: number;
+  }>([
+    { $match: { item: itemId, date } },
+    {
+      $group: {
+        _id: {
+          bucket: BUCKET_EXPR,
+          type: "$type",
+          linked: {
+            $or: [
+              { $ne: [{ $ifNull: ["$sale", null] }, null] },
+              { $ne: [{ $ifNull: ["$purchase", null] }, null] },
+            ],
+          },
+        },
+        qty: { $sum: "$quantity" },
+      },
+    },
+  ]);
+  const sign = BUCKET_SIGN[input.kind];
+  const inBucket = rows.filter((r) => r._id.bucket === input.kind);
+  const current = round3(inBucket.reduce((acc, r) => acc + sign * r.qty, 0));
+  const delta = round3(value - current);
+  if (delta === 0) return { changed: false };
+
+  if (input.kind === "used") {
+    // Use from orders and Daily Sales entries can only be changed at its source.
+    const fromOrders = round3(
+      inBucket.filter((r) => r._id.type !== "usage" || r._id.linked).reduce((acc, r) => acc - r.qty, 0)
+    );
+    if (value < fromOrders) {
+      throw new AppError(
+        `${formatNum(fromOrders)} ${item.unit} of this day's use came from orders or Daily Sales entries. ` +
+          `To go below that, change those entries instead.`
+      );
+    }
+  }
+
+  if (input.kind === "purchased") {
+    const fromPurchases = round3(inBucket.filter((r) => r._id.linked).reduce((acc, r) => acc + r.qty, 0));
+    if (value < fromPurchases) {
+      throw new AppError(
+        `${formatNum(fromPurchases)} ${item.unit} of this day's purchases came from Daily Purchases entries. ` +
+          `To go below that, change those entries instead.`
+      );
+    }
+  }
+
+  // Signed change to stock: used/waste up => stock down; purchased up => stock up.
+  const stockChange = round3(input.kind === "purchased" ? delta : -delta);
+  const type = input.kind === "used" ? "usage" : input.kind === "waste" ? "adjustment" : "purchase";
+
+  let unitCost = item.avgCost;
+  if (input.kind === "purchased" && stockChange > 0 && input.unitCost != null && input.unitCost >= 0) {
+    unitCost = input.unitCost;
+  }
+
+  const updated =
+    stockChange > 0 ? await addStock(itemId, stockChange, unitCost) : await removeStock(itemId, -stockChange);
+  if (!updated) {
+    const fresh = await StockItem.findById(itemId).select("currentQty unit").lean();
+    throw new AppError(
+      `Not enough stock of ${item.name}. Available now: ${formatNum(fresh?.currentQty ?? 0)} ${
+        fresh?.unit ?? item.unit
+      }, needed: ${formatNum(Math.abs(stockChange))}.`
+    );
+  }
+
+  const isCorrection = current > 0;
+  try {
+    await StockMovement.create({
+      item: itemId,
+      type,
+      quantity: stockChange,
+      unitCost: round2(unitCost),
+      totalCost: round2(Math.abs(stockChange) * unitCost),
+      balanceAfter: updated.currentQty as number,
+      date,
+      reason: input.kind === "waste" ? "wastage" : null,
+      notes: isCorrection
+        ? `Daily register correction (${formatNum(current)} → ${formatNum(value)})`
+        : "Daily register entry",
+      createdBy: userId,
+    });
+  } catch (error) {
+    await StockItem.collection.updateOne(
+      { _id: itemId },
+      [{ $set: { currentQty: { $round: [{ $max: [{ $subtract: ["$currentQty", stockChange] }, 0] }, 3] } } }]
+    );
+    throw error;
+  }
+
+  return { changed: true, previous: current, value, currentQty: updated.currentQty as number };
+}
+
+function formatNum(n: number) {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }).format(n);
+}
+
+// ---------------------------------------------------------------------------
+// Daily Sales -> stock
+// ---------------------------------------------------------------------------
+
+/**
+ * Change stock for a Daily Sales entry. quantity < 0 uses stock (sale), > 0 puts it back
+ * (sale edited or deleted). Recorded as "usage" linked to the sale, so it shows as USED
+ * in the Monthly Register.
+ */
+export async function moveStockForSale(params: {
+  itemId: string;
+  quantity: number;
+  date: Date;
+  saleId: mongoose.Types.ObjectId;
+  saleNumber: string;
+  userId: string;
+  note: string;
+}) {
+  await connectDB();
+  const itemId = toObjectId(params.itemId, "stock item");
+  const quantity = round3(params.quantity);
+  if (quantity === 0) return;
+  const item = await StockItem.findById(itemId).lean();
+  if (!item) throw new AppError("The stock item for this sale no longer exists.");
+
+  let updated: Awaited<ReturnType<typeof addStock>>;
+  if (quantity < 0) {
+    if (!item.isActive) throw new AppError(`${item.name} is inactive in Stock.`);
+    updated = await removeStock(itemId, -quantity);
+    if (!updated) {
+      const fresh = await StockItem.findById(itemId).select("currentQty unit").lean();
+      throw new AppError(
+        `Not enough ${item.name} in stock. Available: ${formatNum(fresh?.currentQty ?? 0)} ${
+          fresh?.unit ?? item.unit
+        }, needed: ${formatNum(-quantity)}.`
+      );
+    }
+  } else {
+    // Returning stock works even if the item was made inactive since.
+    updated = await addStock(itemId, quantity, item.avgCost, false);
+    if (!updated) throw new AppError("Could not return stock for this sale.");
+  }
+
+  try {
+    await StockMovement.create({
+      item: itemId,
+      type: "usage",
+      quantity,
+      unitCost: round2(item.avgCost),
+      totalCost: round2(Math.abs(quantity) * item.avgCost),
+      balanceAfter: Math.max(0, updated.currentQty as number),
+      date: params.date,
+      sale: params.saleId,
+      notes: `${params.note} ${params.saleNumber}`,
+      createdBy: params.userId,
+    });
+  } catch (error) {
+    await StockItem.collection.updateOne({ _id: itemId }, [
+      { $set: { currentQty: { $round: [{ $max: [{ $subtract: ["$currentQty", quantity] }, 0] }, 3] } } },
+    ]);
+    throw error;
+  }
+}
+
+/** Active stock items for the sale form (no costs). */
+export async function listStockItemsForSales() {
+  await connectDB();
+  const items = await StockItem.find({ isActive: true }).select("name unit currentQty").sort({ name: 1 }).lean();
+  return items.map((i) => ({ _id: String(i._id), name: i.name, unit: i.unit, currentQty: i.currentQty }));
+}
+
+// ---------------------------------------------------------------------------
+// Daily Purchases -> stock
+// ---------------------------------------------------------------------------
+
+/**
+ * Add stock for a Daily Purchases entry (quantity > 0), or take it back when the entry is
+ * deleted (quantity < 0). Recorded as a "purchase" linked to the entry, so it shows as
+ * PURCHASED in the Monthly Register and updates the average cost.
+ */
+export async function moveStockForPurchase(params: {
+  itemId: string;
+  quantity: number;
+  unitCost: number;
+  date: Date;
+  purchaseId: mongoose.Types.ObjectId;
+  purchaseNumber: string;
+  supplierId?: mongoose.Types.ObjectId | null;
+  billNumber?: string;
+  userId: string;
+  note: string;
+}) {
+  await connectDB();
+  const itemId = toObjectId(params.itemId, "stock item");
+  const quantity = round3(params.quantity);
+  if (quantity === 0) return;
+  const item = await StockItem.findById(itemId).lean();
+  if (!item) throw new AppError("Stock item not found.");
+
+  let updated: Awaited<ReturnType<typeof addStock>>;
+  if (quantity > 0) {
+    if (!item.isActive) throw new AppError(`${item.name} is inactive in Stock.`);
+    updated = await addStock(itemId, quantity, params.unitCost);
+    if (!updated) throw new AppError(`Could not add ${item.name} to stock.`);
+  } else {
+    updated = await removeStock(itemId, -quantity);
+    if (!updated) {
+      const fresh = await StockItem.findById(itemId).select("currentQty unit").lean();
+      throw new AppError(
+        `${item.name}: only ${formatNum(fresh?.currentQty ?? 0)} ${fresh?.unit ?? item.unit} left in stock, ` +
+          `so the ${formatNum(-quantity)} bought in ${params.purchaseNumber} can't be taken back (some was already used).`
+      );
+    }
+  }
+
+  try {
+    await StockMovement.create({
+      item: itemId,
+      type: "purchase",
+      quantity,
+      unitCost: round2(params.unitCost),
+      totalCost: round2(Math.abs(quantity) * params.unitCost),
+      balanceAfter: Math.max(0, updated.currentQty as number),
+      date: params.date,
+      purchase: params.purchaseId,
+      supplier: params.supplierId ?? null,
+      billNumber: params.billNumber ?? "",
+      notes: `${params.note} ${params.purchaseNumber}`,
+      createdBy: params.userId,
+    });
+  } catch (error) {
+    await StockItem.collection.updateOne({ _id: itemId }, [
+      { $set: { currentQty: { $round: [{ $max: [{ $subtract: ["$currentQty", quantity] }, 0] }, 3] } } },
+    ]);
+    throw error;
+  }
 }

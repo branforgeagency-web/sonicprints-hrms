@@ -4,8 +4,6 @@ import { Attendance } from "@/models/Attendance";
 import { Payroll } from "@/models/Payroll";
 import { Leave } from "@/models/Leave";
 import { Expense } from "@/models/Expense";
-import { Task } from "@/models/Task";
-import { Project } from "@/models/Project";
 import { hashPassword } from "@/lib/auth/session";
 import { AppError } from "@/lib/utils/errors";
 import { searchRegex } from "@/lib/utils/regex";
@@ -126,17 +124,15 @@ export async function updateEmployee(id: string, input: UpdateEmployeeInput) {
  */
 export async function deleteEmployee(id: string) {
   await connectDB();
-  const [payroll, attendance, leave, expense, task, project] = await Promise.all([
+  const [payroll, attendance, leave, expense] = await Promise.all([
     Payroll.exists({ employee: id }),
     Attendance.exists({ employee: id }),
     Leave.exists({ employee: id }),
     Expense.exists({ submittedBy: id }),
-    Task.exists({ $or: [{ assignee: id }, { assignedBy: id }] }),
-    Project.exists({ $or: [{ manager: id }, { teamMembers: id }] }),
   ]);
-  if (payroll || attendance || leave || expense || task || project) {
+  if (payroll || attendance || leave || expense) {
     throw new AppError(
-      "This employee has attendance, payroll, leave, expense or project history. Set their status to Terminated or Resigned instead of deleting.",
+      "This employee has attendance, payroll, leave or expense history. Set their status to Terminated or Resigned instead of deleting.",
       409
     );
   }

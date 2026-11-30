@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRoles } from "@/lib/auth/session";
+import { NOT_NON_GST } from "@/lib/auth/non-gst";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Invoice } from "@/models/Invoice";
 import { invoiceSchema } from "@/lib/validations/schemas";
@@ -16,9 +17,11 @@ export async function PATCH(
     const { id } = await context.params;
     const body = await request.json();
     const input = pickProvided(invoiceSchema.partial().parse(body), body);
+    // Invoice type can't be changed here; Without-GST bills belong to the separate area.
+    delete input.invoiceType;
 
     await connectDB();
-    const existing = await Invoice.findById(id).lean();
+    const existing = await Invoice.findOne({ _id: id, ...NOT_NON_GST }).lean();
     if (!existing) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
@@ -66,7 +69,7 @@ export async function DELETE(
     await requireRoles(["admin"]);
     const { id } = await context.params;
     await connectDB();
-    const deleted = await Invoice.findByIdAndDelete(id).lean();
+    const deleted = await Invoice.findOneAndDelete({ _id: id, ...NOT_NON_GST }).lean();
     if (!deleted) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }

@@ -11,7 +11,7 @@ frontend:
       commands:
         # Amplify does not pass console environment variables to the Next.js server at runtime,
         # so write the ones the app needs into .env.production before building.
-        - env | grep -E '^(MONGODB_URI|JWT_SECRET|APP_TIMEZONE|UPLOAD_DIR|NEXT_PUBLIC_[A-Z0-9_]*)=' >> .env.production || true
+        - env | grep -E '^(MONGODB_URI|JWT_SECRET|APP_TIMEZONE|UPLOAD_DIR|NON_GST_STARTER_EMAIL|NON_GST_STARTER_PASSWORD|NEXT_PUBLIC_[A-Z0-9_]*)=' >> .env.production || true
         - npm run build
   artifacts:
     baseDirectory: .next

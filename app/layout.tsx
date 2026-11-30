@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Sonic Prints — HRMS & Business Management Portal",
   description:
-    "Centralized Human Resource Management, Attendance, Payroll, Client Orders, Projects, and Finance Portal for Sonic Prints.",
+    "Centralized Human Resource Management, Attendance, Payroll, Client Orders, Sales, Stock, and Finance Portal for Sonic Prints.",
 };
 
 export default function RootLayout({

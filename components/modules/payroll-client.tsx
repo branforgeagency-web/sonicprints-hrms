@@ -18,6 +18,7 @@ import {
 import { formatCurrency } from "@/lib/utils";
 import { downloadPayslipPDF } from "@/lib/utils/pdf";
 import type { UserRole } from "@/lib/permissions/roles";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 
 interface PayrollRow {
   _id: string;
@@ -200,6 +201,14 @@ export function PayrollClient({ currentUserRole }: { currentUserRole: UserRole }
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Mark Paid
                       </Button>
+                    )}
+                    {currentUserRole === "admin" && (
+                      <RowDeleteButton
+                        url={`/api/payroll/${p._id}`}
+                        label={`payroll of ${p.employee?.name ?? "employee"} (${p.month}/${p.year})`}
+                        extraWarning={p.status === "paid" ? "This salary is already marked PAID." : undefined}
+                        onDeleted={loadPayroll}
+                      />
                     )}
                   </div>
                 </Td>

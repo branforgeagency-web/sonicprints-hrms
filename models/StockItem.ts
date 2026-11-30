@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Document, type Model, type Types } from "mongoose";
 
+/** Built-in categories; more can be added by users (see StockOption). */
 export const STOCK_CATEGORIES = [
   "paper",
   "ink",
@@ -12,7 +13,21 @@ export const STOCK_CATEGORIES = [
   "other",
 ] as const;
 
-export type StockCategory = (typeof STOCK_CATEGORIES)[number];
+export const STOCK_UNITS = [
+  "sheets",
+  "reams",
+  "rolls",
+  "meters",
+  "sq-ft",
+  "kg",
+  "litres",
+  "ml",
+  "pcs",
+  "boxes",
+] as const;
+
+/** Any category value from the StockOption list. */
+export type StockCategory = string;
 
 export interface IStockItem extends Document {
   sku: string;
@@ -34,11 +49,7 @@ const StockItemSchema = new Schema<IStockItem>(
   {
     sku: { type: String, required: true, unique: true, trim: true },
     name: { type: String, required: true, trim: true },
-    category: {
-      type: String,
-      enum: STOCK_CATEGORIES,
-      default: "paper",
-    },
+    category: { type: String, required: true, trim: true, lowercase: true, default: "paper" },
     unit: { type: String, required: true, trim: true, default: "pcs" },
     currentQty: { type: Number, required: true, default: 0 },
     reorderLevel: { type: Number, required: true, min: 0, default: 10 },

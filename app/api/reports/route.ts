@@ -6,6 +6,7 @@ import { Employee } from "@/models/Employee";
 import { Payroll } from "@/models/Payroll";
 import { Expense } from "@/models/Expense";
 import { Invoice } from "@/models/Invoice";
+import { NOT_NON_GST } from "@/lib/auth/non-gst";
 import { Order } from "@/models/Order";
 import { handleApiError } from "@/lib/utils/api-response";
 
@@ -117,7 +118,8 @@ export async function GET(request: Request) {
           { header: "Issue Date", key: "issueDate", width: 14 },
           { header: "Status", key: "status", width: 14 },
         ];
-        const invoices = await Invoice.find()
+        // Without-GST bills are password-protected and are not included in reports.
+        const invoices = await Invoice.find(NOT_NON_GST)
           .populate("client", "company name")
           .sort({ issueDate: -1 })
           .lean();
@@ -161,6 +163,7 @@ export async function GET(request: Request) {
         { $group: { _id: "$category", total: { $sum: "$amount" }, count: { $sum: 1 } } },
       ]),
       Invoice.aggregate([
+        { $match: NOT_NON_GST },
         { $group: { _id: "$status", total: { $sum: "$totalAmount" }, count: { $sum: 1 } } },
       ]),
       Order.aggregate([

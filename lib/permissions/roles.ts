@@ -28,10 +28,6 @@ export type Permission =
   | "clients:write"
   | "orders:read"
   | "orders:write"
-  | "projects:read"
-  | "projects:write"
-  | "tasks:read"
-  | "tasks:write"
   | "expenses:read"
   | "expenses:write"
   | "expenses:approve"
@@ -64,10 +60,6 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "clients:write",
     "orders:read",
     "orders:write",
-    "projects:read",
-    "projects:write",
-    "tasks:read",
-    "tasks:write",
     "expenses:read",
     "expenses:write",
     "expenses:approve",
@@ -90,9 +82,6 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "leave:read_own",
     "leave:approve",
     "leave:apply",
-    "projects:read",
-    "tasks:read",
-    "tasks:write",
     "expenses:read",
     "expenses:write",
     "expenses:approve",
@@ -112,10 +101,6 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "clients:write",
     "orders:read",
     "orders:write",
-    "projects:read",
-    "projects:write",
-    "tasks:read",
-    "tasks:write",
     "expenses:read",
     "expenses:write",
     "stock:read",
@@ -127,9 +112,6 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "attendance:write",
     "leave:read_own",
     "leave:apply",
-    "projects:read",
-    "tasks:read",
-    "tasks:write",
     "expenses:read",
     "expenses:write",
   ],

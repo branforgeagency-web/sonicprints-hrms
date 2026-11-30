@@ -112,32 +112,6 @@ export const orderSchema = z.object({
   notes: z.string().trim().optional().default(""),
 });
 
-export const projectSchema = z.object({
-  name: z.string().trim().min(2, "Project name is required"),
-  code: z.string().trim().min(2, "Project code is required"),
-  clientId: z.string().optional().nullable(),
-  orderId: z.string().optional().nullable(),
-  managerId: z.string().min(1, "Project manager is required"),
-  teamMemberIds: z.array(z.string()).default([]),
-  status: z.enum(["planning", "active", "on-hold", "completed", "cancelled"]).default("planning"),
-  priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
-  startDate: z.string().min(1, "Start date is required"),
-  endDate: z.string().optional().nullable(),
-  budget: z.coerce.number().min(0).default(0),
-  description: z.string().trim().optional().default(""),
-});
-
-export const taskSchema = z.object({
-  title: z.string().trim().min(2, "Task title is required"),
-  description: z.string().trim().optional().default(""),
-  projectId: z.string().min(1, "Project is required"),
-  assigneeId: z.string().min(1, "Assignee is required"),
-  status: z.enum(["todo", "in-progress", "review", "done"]).default("todo"),
-  priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
-  dueDate: z.string().optional().nullable(),
-  estimatedHours: z.coerce.number().min(0).default(0),
-});
-
 export const expenseSchema = z.object({
   title: z.string().trim().min(2, "Expense title is required"),
   category: z.enum([
@@ -151,7 +125,6 @@ export const expenseSchema = z.object({
   ]),
   amount: z.coerce.number().positive("Amount must be greater than 0"),
   date: z.string().min(1, "Date is required"),
-  projectId: z.string().optional().nullable(),
   // Only receipts uploaded through /api/upload are accepted.
   receiptUrl: z
     .string()
@@ -198,30 +171,9 @@ export const settingsSchema = z.object({
 // Stock management
 // ---------------------------------------------------------------------------
 
-const STOCK_CATEGORY_VALUES = [
-  "paper",
-  "ink",
-  "toner",
-  "vinyl",
-  "flex",
-  "plates",
-  "lamination",
-  "packaging",
-  "other",
-] as const;
-
-const STOCK_UNIT_VALUES = [
-  "sheets",
-  "reams",
-  "rolls",
-  "meters",
-  "sq-ft",
-  "kg",
-  "litres",
-  "ml",
-  "pcs",
-  "boxes",
-] as const;
+// Category and unit lists are user-editable (StockOption) and checked against the database in the service.
+const optionValue = (label: string) =>
+  z.string().trim().toLowerCase().min(1, `${label} is required`).max(40, `${label} is too long`);
 
 const qty = z.coerce
   .number()
@@ -232,8 +184,8 @@ export const stockItemSchema = z.object({
   // Leave blank to auto-generate (e.g. PAP-0001).
   sku: z.string().trim().max(30).optional().default(""),
   name: z.string().trim().min(2, "Item name is required").max(120),
-  category: z.enum(STOCK_CATEGORY_VALUES),
-  unit: z.enum(STOCK_UNIT_VALUES),
+  category: optionValue("Category"),
+  unit: optionValue("Unit"),
   reorderLevel: z.coerce.number().min(0, "Reorder level must be 0 or more").default(0),
   location: z.string().trim().max(100).optional().default(""),
   preferredSupplierId: z.string().optional().nullable(),
@@ -293,3 +245,215 @@ export const stockMovementSchema = z.discriminatedUnion("type", [
 ]);
 
 export type StockMovementInput = z.infer<typeof stockMovementSchema>;
+
+export const stockRegisterCellSchema = z.object({
+  itemId: z.string().min(1, "Select a stock item"),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+  kind: z.enum(["used", "waste", "purchased"]),
+  value: z.coerce
+    .number()
+    .finite("Enter a number")
+    .min(0, "Value cannot be negative")
+    .max(10_000_000, "Quantity is too large"),
+  unitCost: z.coerce.number().min(0, "Cost must be 0 or more").optional().nullable(),
+});
+
+export type StockRegisterCellInput = z.infer<typeof stockRegisterCellSchema>;
+
+export const stockOptionSchema = z.object({
+  kind: z.enum(["category", "unit"]),
+  label: z
+    .string()
+    .trim()
+    .min(1, "Enter a name")
+    .max(40, "Keep it under 40 characters")
+    .regex(/^[\p{L}\p{M}\p{N} .\-\/&()+]+$/u, "Use letters, numbers, spaces and . - / & ( ) + only"),
+});
+
+/** A bill in the separate Without-GST desk (never taxed). */
+export const nonGstBillSchema = z.object({
+  invoiceNumber: z.string().trim().min(2, "Bill number is required").max(40),
+  clientId: z.string().min(1, "Select a client"),
+  items: z.array(orderItemSchema).min(1, "Add at least one line item"),
+  issueDate: z.string().min(1, "Issue date is required"),
+  dueDate: z.string().min(1, "Due date is required"),
+  status: z.enum(["draft", "sent", "paid", "overdue", "cancelled"]).default("sent"),
+  notes: z.string().trim().max(1000).optional().default(""),
+});
+
+// ---------------------------------------------------------------------------
+// Daily Sales Report
+// ---------------------------------------------------------------------------
+const amount = z.coerce.number().finite("Enter a number").min(0, "Cannot be negative").max(100_000_000);
+
+export const saleSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date is required"),
+  customerType: z.string().trim().max(40).optional().default(""),
+  customerName: z.string().trim().min(1, "Customer name is required").max(120),
+  product: z.string().trim().min(1, "Product is required").max(160),
+  uom: z.string().trim().max(20).optional().default("NOS"),
+  qty: amount.refine((v) => v > 0, "Quantity must be more than 0"),
+  rate: amount,
+  designingCharges: amount.optional().default(0),
+  cuttingCharges: amount.optional().default(0),
+  gstRate: z.coerce.number().refine((v) => [0, 5, 12, 18, 28].includes(v), "GST must be 0, 5, 12, 18 or 28%").default(0),
+  cash: amount.optional().default(0),
+  upi: amount.optional().default(0),
+  neft: amount.optional().default(0),
+  /** Amount taken from the customer's credit balance. */
+  credit: amount.optional().default(0),
+  /** Stock item to deduct (optional) and the total quantity used from stock. */
+  stockItemId: z.string().optional().nullable().or(z.literal("")),
+  stockQty: amount.optional().default(0),
+  remarks: z.string().trim().max(200).optional().default(""),
+  paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal("")),
+  notes: z.string().trim().max(1000).optional().default(""),
+  /** Admin/manager only: record the sale under another staff member. */
+  staffId: z.string().optional().nullable(),
+});
+
+export type SaleInput = z.infer<typeof saleSchema>;
+
+export const creditAdjustSchema = z.object({
+  name: z.string().trim().min(1, "Customer name is required").max(120),
+  customerType: z.string().trim().max(40).optional().default(""),
+  amount: z.coerce.number().finite().refine((v) => v !== 0, "Amount cannot be 0").refine((v) => Math.abs(v) <= 10_000_000, "Amount is too large"),
+  note: z.string().trim().min(2, "Add a short note").max(300),
+});
+
+// ---------------------------------------------------------------------------
+// Payments received
+// ---------------------------------------------------------------------------
+const ym = z.string().regex(/^\d{4}-\d{2}$/, "Invoice month must be YYYY-MM");
+
+export const paymentSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date is required"),
+  category: z.enum(["customer", "opening", "other"]).default("customer"),
+  customerName: z.string().trim().max(120).optional().default(""),
+  customerType: z.string().trim().max(40).optional().default(""),
+  particulars: z.string().trim().min(2, "Particulars are required").max(500),
+  mode: z.enum(["cash", "upi", "neft"]),
+  amount: z.coerce.number().finite().min(0.01, "Amount must be more than 0").max(100_000_000),
+  invoiceMonths: z.array(ym).max(12).optional().default([]),
+  reference: z.string().trim().max(80).optional().default(""),
+  /** Apply to unpaid Daily Sales of this customer. */
+  allocations: z
+    .array(z.object({ saleId: z.string().min(1), amount: z.coerce.number().finite().min(0.01) }))
+    .max(200)
+    .optional()
+    .default([]),
+  /** Keep the part not applied to sales as customer credit (advance). */
+  keepRestAsCredit: z.boolean().optional().default(false),
+  notes: z.string().trim().max(1000).optional().default(""),
+  staffId: z.string().optional().nullable(),
+});
+export type PaymentInput = z.infer<typeof paymentSchema>;
+
+/** After saving, only descriptive fields can change; delete and re-enter to change money. */
+export const paymentUpdateSchema = z.object({
+  particulars: z.string().trim().min(2).max(500).optional(),
+  invoiceMonths: z.array(ym).max(12).optional(),
+  reference: z.string().trim().max(80).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  customerType: z.string().trim().max(40).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Daily purchases
+// ---------------------------------------------------------------------------
+export const purchaseSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date is required"),
+  supplierName: z.string().trim().max(120).optional().default(""),
+  particulars: z.string().trim().min(2, "Particulars are required").max(500),
+  mode: z.enum(["cash", "upi", "neft"]),
+  amount: z.coerce.number().finite().min(0.01, "Amount must be more than 0").max(100_000_000),
+  gstType: z.enum(["inclusive", "exclusive"]).default("exclusive"),
+  gstAmount: z.coerce.number().finite().min(0).max(100_000_000).optional().default(0),
+  billNumber: z.string().trim().max(60).optional().default(""),
+  forCustomer: z.string().trim().max(120).optional().default(""),
+  remark: z.string().trim().max(300).optional().default(""),
+  stockLines: z
+    .array(
+      z.object({
+        itemId: z.string().min(1, "Pick a stock item"),
+        qty: z.coerce.number().finite().min(0.001, "Quantity must be more than 0").max(10_000_000),
+        unitCost: z.coerce.number().finite().min(0).max(10_000_000),
+      })
+    )
+    .max(50)
+    .optional()
+    .default([]),
+  staffId: z.string().optional().nullable(),
+});
+export type PurchaseInput = z.infer<typeof purchaseSchema>;
+
+export const purchaseUpdateSchema = z.object({
+  particulars: z.string().trim().min(2).max(500).optional(),
+  supplierName: z.string().trim().max(120).optional(),
+  gstType: z.enum(["inclusive", "exclusive"]).optional(),
+  gstAmount: z.coerce.number().finite().min(0).max(100_000_000).optional(),
+  billNumber: z.string().trim().max(60).optional(),
+  forCustomer: z.string().trim().max(120).optional(),
+  remark: z.string().trim().max(300).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Daily expenses
+// ---------------------------------------------------------------------------
+export const dailyExpenseSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date is required"),
+  head: z.string().trim().min(1, "Choose an expense head").max(40),
+  particulars: z.string().trim().min(2, "Particulars are required").max(500),
+  mode: z.enum(["cash", "upi", "neft"]),
+  amount: z.coerce.number().finite().min(0.01, "Amount must be more than 0").max(100_000_000),
+  gstType: z.enum(["gst", "non-gst"]).default("non-gst"),
+  gstAmount: z.coerce.number().finite().min(0).max(100_000_000).optional().default(0),
+  staffName: z.string().trim().max(80).optional().default(""),
+  forCustomer: z.string().trim().max(120).optional().default(""),
+  notes: z.string().trim().max(500).optional().default(""),
+  staffId: z.string().optional().nullable(),
+});
+export type DailyExpenseInput = z.infer<typeof dailyExpenseSchema>;
+
+/** Everything except money and date can be corrected; delete and re-enter for those. */
+export const dailyExpenseUpdateSchema = z.object({
+  head: z.string().trim().min(1).max(40).optional(),
+  particulars: z.string().trim().min(2).max(500).optional(),
+  gstType: z.enum(["gst", "non-gst"]).optional(),
+  gstAmount: z.coerce.number().finite().min(0).max(100_000_000).optional(),
+  staffName: z.string().trim().max(80).optional(),
+  forCustomer: z.string().trim().max(120).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Daily cash denomination count
+// ---------------------------------------------------------------------------
+const pieceCount = z.coerce.number().int("Whole numbers only").min(0, "Cannot be negative").max(100_000);
+export const cashCountSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date is required"),
+  notes: z.object({ "500": pieceCount, "200": pieceCount, "100": pieceCount, "50": pieceCount, "20": pieceCount, "10": pieceCount }),
+  coins: z.object({ "10": pieceCount, "5": pieceCount, "2": pieceCount, "1": pieceCount }),
+  remarks: z.string().trim().max(300).optional().default(""),
+});
+export type CashCountInput = z.infer<typeof cashCountSchema>;
+
+// ---------------------------------------------------------------------------
+// Products / rate list
+// ---------------------------------------------------------------------------
+const rateField = z.coerce.number().finite("Enter a number").min(0, "Cannot be negative").max(10_000_000);
+export const productSchema = z.object({
+  code: z.string().trim().max(20).optional().default(""),
+  machine: z.string().trim().max(60).optional().default(""),
+  name: z.string().trim().min(2, "Product name is required").max(160),
+  uom: z.string().trim().min(1).max(20).optional().default("NOS"),
+  agentRate: rateField.optional().default(0),
+  regularRate: rateField.optional().default(0),
+  tfRate: rateField.optional().default(0),
+  customerRate: rateField.optional().default(0),
+  stockItemId: z.string().optional().nullable().or(z.literal("")),
+  stockPerUnit: z.coerce.number().finite().min(0).max(100_000).optional().default(0),
+  isActive: z.boolean().optional().default(true),
+  notes: z.string().trim().max(500).optional().default(""),
+});
+export type ProductInput = z.infer<typeof productSchema>;

@@ -168,7 +168,7 @@ export default function LoginPage() {
               02 · Production
             </p>
             <p className="mt-1.5 text-xs text-[#c7d3cb]">
-              Client Orders, Projects &amp; Task Tracking
+              Client Orders, Daily Sales &amp; Stock
             </p>
           </div>
           <div>

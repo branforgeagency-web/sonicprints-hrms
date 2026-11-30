@@ -6,13 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ModalDialog } from "@/components/ui/dialog";
-import {
-  CATEGORY_OPTIONS,
-  UNIT_OPTIONS,
-  sendJson,
-  type StockItemRow,
-  type SupplierRow,
-} from "./types";
+import { sendJson, type StockItemRow, type StockOptionsData, type SupplierRow } from "./types";
+import { OptionSelect } from "./option-select";
 
 const EMPTY = {
   sku: "",
@@ -33,12 +28,16 @@ export function ItemDialog({
   onClose,
   editing,
   suppliers,
+  options,
+  onOptionsChanged,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   editing: StockItemRow | null;
   suppliers: SupplierRow[];
+  options: StockOptionsData;
+  onOptionsChanged: () => void;
   onSaved: () => void;
 }) {
   const [form, setForm] = React.useState(EMPTY);
@@ -136,23 +135,25 @@ export function ItemDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="si-cat">Category</Label>
-            <Select id="si-cat" value={form.category} onChange={(e) => set({ category: e.target.value })}>
-              {CATEGORY_OPTIONS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
+            <OptionSelect
+              id="si-cat"
+              kind="category"
+              value={form.category}
+              options={options.categories}
+              onChange={(v) => set({ category: v })}
+              onAdded={onOptionsChanged}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="si-unit">Unit</Label>
-            <Select id="si-unit" value={form.unit} onChange={(e) => set({ unit: e.target.value })}>
-              {UNIT_OPTIONS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </Select>
+            <OptionSelect
+              id="si-unit"
+              kind="unit"
+              value={form.unit}
+              options={options.units}
+              onChange={(v) => set({ unit: v })}
+              onAdded={onOptionsChanged}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="si-reorder">Reorder Level</Label>

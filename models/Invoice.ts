@@ -16,7 +16,8 @@ export interface IInvoice extends Document {
   paidDate?: Date;
   status: "draft" | "sent" | "paid" | "overdue" | "cancelled";
   notes: string;
-  createdBy: Types.ObjectId;
+  /** Staff member who created it; null for bills made in the separate Without-GST area. */
+  createdBy?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,7 +56,7 @@ const InvoiceSchema = new Schema<IInvoice>(
       default: "draft",
     },
     notes: { type: String, default: "" },
-    createdBy: { type: Schema.Types.ObjectId, ref: "Employee", required: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: "Employee", default: null },
   },
   { timestamps: true }
 );

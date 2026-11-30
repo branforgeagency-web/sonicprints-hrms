@@ -1,4 +1,4 @@
-import { FolderKanban, CheckSquare, Printer, CalendarOff } from "lucide-react";
+import { IndianRupee, Wallet, Printer, CalendarOff } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
@@ -14,7 +14,7 @@ import {
   Td,
 } from "@/components/ui/table";
 import { getManagerDashboardData } from "@/services/dashboard.service";
-import { formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export default async function ManagerDashboardPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const data = await getManagerDashboardData(session.employeeId);
+  const data = await getManagerDashboardData();
   const { metrics } = data;
 
   return (
@@ -33,21 +33,23 @@ export default async function ManagerDashboardPage() {
             Manager Operations Dashboard
           </h1>
           <p className="text-sm text-slate-500">
-            Production orders, assigned projects, team tasks, and leave queue.
+            Today&apos;s sales, money due, production orders, and leave queue.
           </p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
-            title="Managed Projects"
-            value={metrics.totalProjects}
-            icon={<FolderKanban className="h-5 w-5" />}
+            title="Today's Sales"
+            value={formatCurrency(metrics.todaySales.total)}
+            subtitle={`${metrics.todaySales.count} entr${metrics.todaySales.count === 1 ? "y" : "ies"}`}
+            icon={<IndianRupee className="h-5 w-5" />}
           />
           <StatCard
-            title="Open Tasks"
-            value={metrics.openTasks}
-            icon={<CheckSquare className="h-5 w-5" />}
-            accentClass="bg-blue-50 text-blue-600"
+            title="Balance Due"
+            value={formatCurrency(metrics.balanceDue.total)}
+            subtitle={`${metrics.balanceDue.count} unpaid sale${metrics.balanceDue.count === 1 ? "" : "s"}`}
+            icon={<Wallet className="h-5 w-5" />}
+            accentClass="bg-red-50 text-red-700"
           />
           <StatCard
             title="Active Orders"
@@ -110,41 +112,46 @@ export default async function ManagerDashboardPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Recent Team Tasks</CardTitle>
+              <CardTitle>Recent Sales</CardTitle>
             </CardHeader>
             <CardContent>
-              {data.tasks.length === 0 ? (
-                <p className="text-sm text-slate-500">No tasks assigned yet.</p>
+              {data.recentSales.length === 0 ? (
+                <p className="text-sm text-slate-500">No sales entered yet.</p>
               ) : (
-                <DataTableWrapper label="Recent team tasks">
+                <DataTableWrapper label="Recent sales">
                   <TableHead>
                     <tr>
-                      <Th>Task</Th>
-                      <Th>Assignee</Th>
-                      <Th>Priority</Th>
-                      <Th>Status</Th>
+                      <Th>SL No</Th>
+                      <Th>Customer</Th>
+                      <Th>Total</Th>
+                      <Th>Balance</Th>
                     </tr>
                   </TableHead>
                   <tbody>
-                    {data.tasks.map((task: {
+                    {data.recentSales.map((s: {
                       _id: string;
-                      title: string;
-                      priority: string;
-                      status: string;
-                      assignee?: { name?: string };
+                      saleNumber: string;
+                      customerName: string;
+                      product: string;
+                      total: number;
+                      balance: number;
+                      staffName: string;
                     }) => (
-                      <TableRow key={task._id}>
-                        <Td className="font-medium">{task.title}</Td>
-                        <Td>{task.assignee?.name || "—"}</Td>
+                      <TableRow key={s._id}>
+                        <Td className="font-mono text-xs">{s.saleNumber}</Td>
                         <Td>
-                          <Badge variant={statusVariant(task.priority)}>
-                            {task.priority}
-                          </Badge>
+                          <div className="font-medium">{s.customerName}</div>
+                          <div className="text-xs text-slate-500">
+                            {s.product} · {s.staffName}
+                          </div>
                         </Td>
+                        <Td>{formatCurrency(s.total)}</Td>
                         <Td>
-                          <Badge variant={statusVariant(task.status)}>
-                            {task.status}
-                          </Badge>
+                          {s.balance > 0 ? (
+                            <Badge variant="destructive">{formatCurrency(s.balance)}</Badge>
+                          ) : (
+                            <Badge variant="success">Paid</Badge>
+                          )}
                         </Td>
                       </TableRow>
                     ))}

@@ -8,7 +8,16 @@ import {
   getDefaultDashboardPath,
 } from "./lib/permissions/roles";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/setup", "/api/auth/status", "/api/health"];
+// /non-gst has its own separate login (see lib/auth/non-gst.ts) and checks it itself.
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/auth/login",
+  "/api/auth/setup",
+  "/api/auth/status",
+  "/api/health",
+  "/non-gst",
+  "/api/non-gst",
+];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

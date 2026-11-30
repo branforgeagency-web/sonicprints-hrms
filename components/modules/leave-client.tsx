@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
 import type { UserRole } from "@/lib/permissions/roles";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 
 interface LeaveRow {
   _id: string;
@@ -196,6 +197,13 @@ export function LeaveClient({
                           </Button>
                         </>
                       )}
+                    {(isHrOrAdmin || (lv.employee?._id === currentUserId && lv.status === "pending")) && (
+                      <RowDeleteButton
+                        url={`/api/leave/${lv._id}`}
+                        label={`${lv.leaveType} leave of ${lv.employee?.name ?? "employee"}`}
+                        onDeleted={loadLeaves}
+                      />
+                    )}
                     {canCancel(lv) && (
                       <Button
                         size="sm"

@@ -77,3 +77,26 @@ export async function PATCH(
     return handleApiError(error);
   }
 }
+
+/** Admin / HR can delete any leave request; staff can delete their own pending request. */
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireAuth();
+    const { id } = await context.params;
+    await connectDB();
+    const leave = await Leave.findById(id).select("employee status").lean();
+    if (!leave) return NextResponse.json({ error: "Leave request not found" }, { status: 404 });
+    const isHrOrAdmin = ["admin", "hr"].includes(session.role);
+    const isOwner = String(leave.employee) === session.employeeId;
+    if (!isHrOrAdmin && !(isOwner && leave.status === "pending")) {
+      return NextResponse.json(
+        { error: isOwner ? "Only pending requests can be deleted. Ask HR for others." : "Forbidden" },
+        { status: 403 }
+      );
+    }
+    await Leave.deleteOne({ _id: leave._id });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

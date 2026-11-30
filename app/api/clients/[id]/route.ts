@@ -7,7 +7,6 @@ import { handleApiError } from "@/lib/utils/api-response";
 import { pickProvided } from "@/lib/utils/patch";
 import { Order } from "@/models/Order";
 import { Invoice } from "@/models/Invoice";
-import { Project } from "@/models/Project";
 
 export async function PATCH(
   request: Request,
@@ -41,16 +40,15 @@ export async function DELETE(
     await requireRoles(["admin"]);
     const { id } = await context.params;
     await connectDB();
-    const [hasOrders, hasInvoices, hasProjects] = await Promise.all([
+    const [hasOrders, hasInvoices] = await Promise.all([
       Order.exists({ client: id }),
       Invoice.exists({ client: id }),
-      Project.exists({ client: id }),
     ]);
-    if (hasOrders || hasInvoices || hasProjects) {
+    if (hasOrders || hasInvoices) {
       return NextResponse.json(
         {
           error:
-            "This client has orders, invoices or projects. Mark the client as Inactive instead of deleting.",
+            "This client has orders or invoices. Mark the client as Inactive instead of deleting.",
         },
         { status: 409 }
       );

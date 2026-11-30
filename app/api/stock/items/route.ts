@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const items = await listStockItems({
       search: searchParams.get("search") || undefined,
       category: searchParams.get("category") || undefined,
-      lowStock: searchParams.get("lowStock") === "1",
+      lowStock: ["1", "true"].includes(searchParams.get("lowStock") ?? ""),
       includeInactive: searchParams.get("includeInactive") === "1",
     });
     return NextResponse.json({ items });

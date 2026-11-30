@@ -15,7 +15,7 @@ export interface SessionPayload {
 
 const DEV_FALLBACK_SECRET = "sonicprints-dev-only-secret-not-for-production-use";
 
-function getJwtSecret(): Uint8Array {
+export function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
   if (secret && secret.length >= 32) {
     return new TextEncoder().encode(secret);

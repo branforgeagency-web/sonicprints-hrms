@@ -8,6 +8,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ModalDialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 type RateKey = "agentRate" | "regularRate" | "tfRate" | "customerRate";
 const RATES: Array<[RateKey, string]> = [
@@ -42,6 +43,8 @@ interface StockOpt {
 /** File download, not a page. */
 const EXPORT_URL = "/api/products/export";
 const num = (n: number) => (n ? new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) : "");
+
+const PRODUCT_LISTS = ["machine", "uom"] as const;
 
 export function ProductsClient({ canManage }: { canManage: boolean }) {
   const [rows, setRows] = React.useState<ProductRow[]>([]);
@@ -317,7 +320,6 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
         <ProductDialog
           open={dialog.open}
           editing={dialog.editing}
-          machines={machines}
           stockItems={stockItems}
           onClose={() => setDialog({ open: false, editing: null })}
           onSaved={reload}
@@ -346,7 +348,6 @@ const blank = {
 function ProductDialog({
   open,
   editing,
-  machines,
   stockItems,
   onClose,
   onSaved,
@@ -354,12 +355,12 @@ function ProductDialog({
 }: {
   open: boolean;
   editing: ProductRow | null;
-  machines: string[];
   stockItems: StockOpt[];
   onClose: () => void;
   onSaved: () => void;
   onDelete: (p: ProductRow) => void;
 }) {
+  const { lists, reload: reloadLists } = useLists(PRODUCT_LISTS);
   const [form, setForm] = React.useState(blank);
   const [busy, setBusy] = React.useState(false);
   const [lastKey, setLastKey] = React.useState<string | null>(null);
@@ -418,11 +419,6 @@ function ProductDialog({
   return (
     <ModalDialog open={open} onClose={onClose} title={editing ? `Edit ${editing.code}` : "New Product"} maxWidthClass="max-w-2xl">
       <form onSubmit={save} className="space-y-4">
-        <datalist id="dl-machines">
-          {machines.map((m) => (
-            <option key={m} value={m} />
-          ))}
-        </datalist>
         <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr_0.8fr]">
           <div className="space-y-1.5">
             <Label htmlFor="pr-code">Item Code</Label>
@@ -430,11 +426,20 @@ function ProductDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pr-machine">Machine / Source</Label>
-            <Input id="pr-machine" list="dl-machines" placeholder="e.g. C4080" value={form.machine} onChange={(e) => set({ machine: e.target.value })} />
+            <ListSelect
+              id="pr-machine"
+              kind="machine"
+              allowEmpty
+              emptyLabel="— None —"
+              value={form.machine}
+              list={lists.machine}
+              onAdded={reloadLists}
+              onChange={(machine) => set({ machine })}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pr-uom">UOM</Label>
-            <Input id="pr-uom" required value={form.uom} onChange={(e) => set({ uom: e.target.value })} />
+            <ListSelect id="pr-uom" kind="uom" required value={form.uom} list={lists.uom} onAdded={reloadLists} onChange={(uom) => set({ uom })} />
           </div>
         </div>
         <div className="space-y-1.5">

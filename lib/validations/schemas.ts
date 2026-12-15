@@ -29,7 +29,8 @@ export const employeeCreateSchema = z.object({
   role: z.enum(["admin", "hr", "manager", "employee"]),
   department: z.string().trim().min(2, "Department is required"),
   designation: z.string().trim().min(2, "Designation is required"),
-  employmentType: z.enum(["full-time", "part-time", "contract", "intern"]).default("full-time"),
+  // Value from the "employment-type" Dropdown List (checked on the server).
+  employmentType: z.string().trim().min(1).max(60).default("full-time"),
   status: z.enum(["active", "on-leave", "terminated", "resigned"]).default("active"),
   joiningDate: z.string().min(1, "Joining date is required"),
   baseSalary: z.coerce.number().min(0, "Base salary must be >= 0"),
@@ -54,7 +55,8 @@ export const attendanceCheckSchema = z.object({
 });
 
 export const leaveCreateSchema = z.object({
-  leaveType: z.enum(["casual", "sick", "annual", "maternity", "paternity", "unpaid"]),
+  // Value from the "leave-type" Dropdown List (checked on the server).
+  leaveType: z.string().trim().min(1, "Choose a leave type").max(60),
   startDate: z.string().min(1, "Start date is required"),
   endDate: z.string().min(1, "End date is required"),
   reason: z.string().trim().min(5, "Reason must be at least 5 characters").max(1000),
@@ -114,15 +116,8 @@ export const orderSchema = z.object({
 
 export const expenseSchema = z.object({
   title: z.string().trim().min(2, "Expense title is required"),
-  category: z.enum([
-    "materials",
-    "equipment",
-    "travel",
-    "utilities",
-    "marketing",
-    "maintenance",
-    "other",
-  ]),
+  // Value from the "expense-category" Dropdown List (checked on the server).
+  category: z.string().trim().min(1, "Choose a category").max(60),
   amount: z.coerce.number().positive("Amount must be greater than 0"),
   date: z.string().min(1, "Date is required"),
   // Only receipts uploaded through /api/upload are accepted.

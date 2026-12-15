@@ -16,6 +16,7 @@ import {
   Td,
 } from "@/components/ui/table";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 interface OrderRow {
   _id: string;
@@ -29,11 +30,14 @@ interface OrderRow {
   client?: { _id: string; company: string; name: string };
 }
 
+const ORDER_LISTS = ["print-type"] as const;
+
 export function OrdersClient({
   clients,
 }: {
   clients: Array<{ _id: string; company: string; name: string }>;
 }) {
+  const { lists, reload: reloadLists } = useLists(ORDER_LISTS);
   const [orders, setOrders] = React.useState<OrderRow[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [modalOpen, setModalOpen] = React.useState(false);
@@ -266,13 +270,14 @@ export function OrdersClient({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ord-type">Print Type</Label>
-              <Input
+              <ListSelect
                 id="ord-type"
+                kind="print-type"
                 required
                 value={formState.printType}
-                onChange={(e) =>
-                  setFormState({ ...formState, printType: e.target.value })
-                }
+                list={lists["print-type"]}
+                onAdded={reloadLists}
+                onChange={(printType) => setFormState({ ...formState, printType })}
               />
             </div>
             <div className="space-y-1.5">

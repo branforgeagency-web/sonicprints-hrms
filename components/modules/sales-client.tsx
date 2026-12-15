@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { ModalDialog } from "@/components/ui/dialog";
 import { cn, formatCurrency } from "@/lib/utils";
 import { RowDeleteButton } from "@/components/ui/row-delete-button";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 interface SaleRow {
   _id: string;
@@ -114,7 +115,11 @@ function presetRange(p: Preset): { from: string; to: string } | null {
   return null;
 }
 
+const SALE_LISTS = ["customer-type", "uom"] as const;
+const SALE_FILTER_LISTS = ["customer-type"] as const;
+
 export function SalesClient({ canManage, currentUserId }: { canManage: boolean; currentUserId: string }) {
+  const { lists: filterLists } = useLists(SALE_FILTER_LISTS);
   const [preset, setPreset] = React.useState<Preset>("today");
   const [range, setRange] = React.useState(() => presetRange("today")!);
   const [staffId, setStaffId] = React.useState("all");
@@ -289,9 +294,9 @@ export function SalesClient({ canManage, currentUserId }: { canManage: boolean; 
         )}
         <Select className="w-48" value={customerType} onChange={(e) => setCustomerType(e.target.value)} aria-label="Filter by customer type">
           <option value="all">All Customer Types</option>
-          {suggestions.customerTypes.map((c) => (
-            <option key={c} value={c}>
-              {c}
+          {(filterLists["customer-type"]?.options ?? []).map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
             </option>
           ))}
         </Select>
@@ -446,7 +451,6 @@ export function SalesClient({ canManage, currentUserId }: { canManage: boolean; 
           open={creditsOpen}
           onClose={() => setCreditsOpen(false)}
           customers={suggestions.customers}
-          customerTypes={suggestions.customerTypes}
         />
       )}
     </div>
@@ -531,6 +535,7 @@ function SaleDialog({
   onSaved: () => void;
   onDelete: (s: SaleRow) => void;
 }) {
+  const { lists, reload: reloadLists } = useLists(SALE_LISTS);
   const [form, setForm] = React.useState<FormState>(() => blankForm(currentUserId));
   const [busy, setBusy] = React.useState(false);
   const [lastKey, setLastKey] = React.useState<string | null>(null);
@@ -659,11 +664,6 @@ function SaleDialog({
         }}
         className="space-y-5"
       >
-        <datalist id="dl-customer-types">
-          {suggestions.customerTypes.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
         <datalist id="dl-customers">
           {suggestions.customers.map((c) => (
             <option key={c.name} value={c.name} />
@@ -678,11 +678,6 @@ function SaleDialog({
             .map((p) => (
               <option key={p.name} value={p.name} />
             ))}
-        </datalist>
-        <datalist id="dl-uoms">
-          {suggestions.uoms.map((u) => (
-            <option key={u} value={u} />
-          ))}
         </datalist>
 
         <div className="grid gap-4 sm:grid-cols-3">
@@ -703,13 +698,13 @@ function SaleDialog({
           )}
           <div className="space-y-1.5">
             <Label htmlFor="sale-customerType">Customer Type</Label>
-            <Input
+            <ListSelect
               id="sale-customerType"
-              list="dl-customer-types"
-              placeholder="Agent, Regular Customer, TF…"
+              kind="customer-type"
               value={form.customerType}
-              onChange={(e) => {
-                const customerType = e.target.value;
+              list={lists["customer-type"]}
+              onAdded={reloadLists}
+              onChange={(customerType) => {
                 const listed = suggestions.catalog.find((p) => p.name.toUpperCase() === form.product.trim().toUpperCase());
                 const oldRate = listed?.rates[rateKeyFor(form.customerType)];
                 const newRate = listed?.rates[rateKeyFor(customerType)];
@@ -777,7 +772,10 @@ function SaleDialog({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-6">
-          {field("uom", "UOM", { list: "dl-uoms" })}
+          <div className="space-y-1.5">
+            <Label htmlFor="sale-uom">UOM</Label>
+            <ListSelect id="sale-uom" kind="uom" value={form.uom} list={lists.uom} onAdded={reloadLists} onChange={(uom) => set({ uom })} />
+          </div>
           {field("qty", "Qty", { ...money, required: true, placeholder: "1" })}
           <div className="space-y-1.5">
             <Label htmlFor="sale-rate">Rate</Label>
@@ -989,13 +987,12 @@ function CreditsDialog({
   open,
   onClose,
   customers,
-  customerTypes,
 }: {
   open: boolean;
   onClose: () => void;
   customers: Array<{ name: string; customerType: string }>;
-  customerTypes: string[];
 }) {
+  const { lists, reload: reloadLists } = useLists(SALE_FILTER_LISTS);
   const [accounts, setAccounts] = React.useState<CreditAccountRow[]>([]);
   const [version, setVersion] = React.useState(0);
   const [form, setForm] = React.useState({ name: "", customerType: "", amount: "", note: "", mode: "add" as "add" | "reduce" });
@@ -1118,11 +1115,6 @@ function CreditsDialog({
                 <option key={c.name} value={c.name} />
               ))}
             </datalist>
-            <datalist id="dl-credit-types">
-              {customerTypes.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
             <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_0.8fr]">
               <Input
                 required
@@ -1135,12 +1127,14 @@ function CreditsDialog({
                   setForm({ ...form, name: e.target.value, customerType: form.customerType || known?.customerType || "" });
                 }}
               />
-              <Input
-                list="dl-credit-types"
-                placeholder="Customer type"
+              <ListSelect
+                kind="customer-type"
                 aria-label="Customer type"
+                placeholder="Customer type"
                 value={form.customerType}
-                onChange={(e) => setForm({ ...form, customerType: e.target.value })}
+                list={lists["customer-type"]}
+                onAdded={reloadLists}
+                onChange={(customerType) => setForm({ ...form, customerType })}
               />
               <Input
                 required

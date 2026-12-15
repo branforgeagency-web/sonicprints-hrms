@@ -2,7 +2,7 @@ import mongoose, { Schema, type Document, type Model, type Types } from "mongoos
 
 export interface ILeave extends Document {
   employee: Types.ObjectId;
-  leaveType: "casual" | "sick" | "annual" | "maternity" | "paternity" | "unpaid";
+  leaveType: string; // from the "leave-type" list ("annual" and "unpaid" are built in)
   startDate: Date;
   endDate: Date;
   days: number;
@@ -18,11 +18,7 @@ export interface ILeave extends Document {
 const LeaveSchema = new Schema<ILeave>(
   {
     employee: { type: Schema.Types.ObjectId, ref: "Employee", required: true },
-    leaveType: {
-      type: String,
-      enum: ["casual", "sick", "annual", "maternity", "paternity", "unpaid"],
-      required: true,
-    },
+    leaveType: { type: String, required: true, trim: true },
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     days: { type: Number, required: true, min: 1 },

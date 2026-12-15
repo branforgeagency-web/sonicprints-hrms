@@ -8,6 +8,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ModalDialog } from "@/components/ui/dialog";
 import { cn, formatCurrency } from "@/lib/utils";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 type Mode = "cash" | "upi" | "neft";
 
@@ -54,6 +55,8 @@ function presetRange(p: Preset) {
 }
 
 const EMPTY_TOTALS: Totals = { count: 0, total: 0, cash: 0, upi: 0, neft: 0, gst: 0 };
+
+const EXPENSE_HEAD_LISTS = ["expense-head"] as const;
 
 export function DailyExpensesClient({ canManage, currentUserId }: { canManage: boolean; currentUserId: string }) {
   const [preset, setPreset] = React.useState<Preset>("month");
@@ -334,11 +337,6 @@ export function DailyExpensesClient({ canManage, currentUserId }: { canManage: b
         </div>
       )}
 
-      <datalist id="dl-expense-heads">
-        {heads.map((h) => (
-          <option key={h} value={h} />
-        ))}
-      </datalist>
       <datalist id="dl-expense-staff">
         {lookups.staff.map((s) => (
           <option key={s._id} value={s.name} />
@@ -397,6 +395,7 @@ function NewExpenseDialog({
   heads: string[];
   staff: Array<{ _id: string; name: string }>;
 }) {
+  const { lists, reload: reloadLists } = useLists(EXPENSE_HEAD_LISTS);
   const [form, setForm] = React.useState(() => blank(currentUserId));
   const [busy, setBusy] = React.useState(false);
   const [wasOpen, setWasOpen] = React.useState(false);
@@ -460,7 +459,7 @@ function NewExpenseDialog({
         <div className="space-y-1.5">
           <Label>Expense Head</Label>
           <div className="flex flex-wrap gap-1.5">
-            {heads.map((h) => (
+            {(lists["expense-head"]?.options.map((o) => o.value) ?? heads).map((h) => (
               <button
                 key={h}
                 type="button"
@@ -474,13 +473,15 @@ function NewExpenseDialog({
               </button>
             ))}
           </div>
-          <Input
+          <ListSelect
+            kind="expense-head"
             required
-            list="dl-expense-heads"
-            placeholder="Or type a new head"
             aria-label="Expense head"
+            placeholder="Or choose / add a head…"
             value={form.head}
-            onChange={(e) => set({ head: e.target.value })}
+            list={lists["expense-head"]}
+            onAdded={reloadLists}
+            onChange={(head) => set({ head })}
           />
         </div>
 
@@ -587,6 +588,7 @@ function EditExpenseDialog({
   onSaved: () => void;
   onDelete: (e: ExpenseRow) => void;
 }) {
+  const { lists, reload: reloadLists } = useLists(EXPENSE_HEAD_LISTS);
   const empty = { head: "", particulars: "", gstType: "non-gst" as "gst" | "non-gst", gstAmount: "", staffName: "", forCustomer: "", notes: "" };
   const [form, setForm] = React.useState(empty);
   const [lastId, setLastId] = React.useState<string | null>(null);
@@ -632,7 +634,15 @@ function EditExpenseDialog({
       <form onSubmit={save} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="ee-head">Expense Head</Label>
-          <Input id="ee-head" required list="dl-expense-heads" value={form.head} onChange={(e) => setForm({ ...form, head: e.target.value })} />
+          <ListSelect
+            id="ee-head"
+            kind="expense-head"
+            required
+            value={form.head}
+            list={lists["expense-head"]}
+            onAdded={reloadLists}
+            onChange={(head) => setForm({ ...form, head })}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="ee-part">Particulars</Label>

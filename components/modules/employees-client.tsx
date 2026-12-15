@@ -21,6 +21,7 @@ import {
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { UserRole } from "@/lib/permissions/roles";
 import type { z } from "zod";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 interface EmployeeRow {
   _id: string;
@@ -31,7 +32,7 @@ interface EmployeeRow {
   role: UserRole;
   department: string;
   designation: string;
-  employmentType: "full-time" | "part-time" | "contract" | "intern";
+  employmentType: string;
   status: "active" | "on-leave" | "terminated" | "resigned";
   joiningDate: string;
   baseSalary?: number;
@@ -42,6 +43,8 @@ interface EmployeeRow {
 }
 
 type EmployeeFormValues = z.input<typeof employeeCreateSchema>;
+
+const EMPLOYEE_LISTS = ["department", "designation", "employment-type"] as const;
 
 export function EmployeesClient({
   currentUserRole,
@@ -59,6 +62,7 @@ export function EmployeesClient({
   const canWrite = currentUserRole === "admin" || currentUserRole === "hr";
   const canDelete = currentUserRole === "admin";
 
+  const { lists, reload: reloadLists } = useLists(EMPLOYEE_LISTS);
   const form = useForm<EmployeeFormValues>({
     resolver: zodResolver(employeeCreateSchema),
     defaultValues: {
@@ -377,11 +381,38 @@ export function EmployeesClient({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="emp-dept">Department</Label>
-              <Input id="emp-dept" {...form.register("department")} />
+              <ListSelect
+                id="emp-dept"
+                kind="department"
+                required
+                value={form.watch("department") ?? ""}
+                list={lists.department}
+                onAdded={reloadLists}
+                onChange={(v) => form.setValue("department", v, { shouldValidate: true, shouldDirty: true })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="emp-desig">Designation</Label>
-              <Input id="emp-desig" {...form.register("designation")} />
+              <ListSelect
+                id="emp-desig"
+                kind="designation"
+                required
+                value={form.watch("designation") ?? ""}
+                list={lists.designation}
+                onAdded={reloadLists}
+                onChange={(v) => form.setValue("designation", v, { shouldValidate: true, shouldDirty: true })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="emp-type">Employment Type</Label>
+              <ListSelect
+                id="emp-type"
+                kind="employment-type"
+                value={form.watch("employmentType") ?? "full-time"}
+                list={lists["employment-type"]}
+                onAdded={reloadLists}
+                onChange={(v) => form.setValue("employmentType", v, { shouldValidate: true, shouldDirty: true })}
+              />
             </div>
             {(isAdmin || !editing) && (
             <>

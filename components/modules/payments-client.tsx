@@ -8,6 +8,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ModalDialog } from "@/components/ui/dialog";
 import { cn, formatCurrency } from "@/lib/utils";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 type Mode = "cash" | "upi" | "neft";
 type Category = "customer" | "opening" | "other";
@@ -74,6 +75,8 @@ function presetRange(p: Preset) {
 }
 
 const EMPTY_TOTALS: Totals = { count: 0, total: 0, cash: 0, upi: 0, neft: 0, applied: 0, credit: 0 };
+
+const PAYMENT_LISTS = ["customer-type"] as const;
 
 export function PaymentsClient({ canManage, currentUserId }: { canManage: boolean; currentUserId: string }) {
   const [preset, setPreset] = React.useState<Preset>("month");
@@ -400,6 +403,7 @@ function NewPaymentDialog({
   currentUserId: string;
   lookups: { customers: Array<{ name: string; customerType: string }>; customerTypes: string[]; staff: Array<{ _id: string; name: string }> };
 }) {
+  const { lists, reload: reloadLists } = useLists(PAYMENT_LISTS);
   const [form, setForm] = React.useState(() => blank(currentUserId));
   const [due, setDue] = React.useState<{ name: string; sales: DueSale[]; credit: number } | null>(null);
   const [alloc, setAlloc] = React.useState<Record<string, string>>({});
@@ -543,11 +547,6 @@ function NewPaymentDialog({
                 <option key={c.name} value={c.name} />
               ))}
             </datalist>
-            <datalist id="dl-pay-types">
-              {lookups.customerTypes.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
             <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
               <div className="space-y-1.5">
                 <Label htmlFor="pay-customer">Customer / Agent</Label>
@@ -564,7 +563,16 @@ function NewPaymentDialog({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="pay-ctype">Customer Type</Label>
-                <Input id="pay-ctype" list="dl-pay-types" value={form.customerType} onChange={(e) => set({ customerType: e.target.value })} />
+                <ListSelect
+                  id="pay-ctype"
+                  kind="customer-type"
+                  allowEmpty
+                  emptyLabel="— Not set —"
+                  value={form.customerType}
+                  list={lists["customer-type"]}
+                  onAdded={reloadLists}
+                  onChange={(customerType) => set({ customerType })}
+                />
               </div>
             </div>
 

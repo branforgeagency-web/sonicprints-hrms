@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListsManager } from "@/components/modules/settings/lists-manager";
 
 export function SettingsClient() {
   const [loading, setLoading] = React.useState(true);
@@ -174,6 +175,8 @@ export function SettingsClient() {
           )}
         </CardContent>
       </Card>
+
+      <ListsManager />
     </div>
   );
 }

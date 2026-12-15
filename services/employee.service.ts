@@ -12,6 +12,7 @@ import type {
   employeeCreateSchema,
   employeeUpdateSchema,
 } from "@/lib/validations/schemas";
+import { assertListValue } from "@/services/lists.service";
 
 export type CreateEmployeeInput = z.infer<typeof employeeCreateSchema>;
 export type UpdateEmployeeInput = Partial<z.infer<typeof employeeUpdateSchema>>;
@@ -69,6 +70,7 @@ export async function createEmployee(
   input: CreateEmployeeInput
 ): Promise<IEmployee> {
   await connectDB();
+  if (input.employmentType) await assertListValue("employment-type", input.employmentType);
   if (!input.password) {
     throw new AppError("Initial password is required (minimum 6 characters).");
   }
@@ -99,6 +101,7 @@ export async function createEmployee(
 
 export async function updateEmployee(id: string, input: UpdateEmployeeInput) {
   await connectDB();
+  if (input.employmentType) await assertListValue("employment-type", input.employmentType);
   const updateData: Record<string, unknown> = { ...input };
   delete updateData.password;
 

@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/mongodb/connect";
 import { Expense } from "@/models/Expense";
 import { expenseSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
+import { assertListValue } from "@/services/lists.service";
 
 export async function GET(request: Request) {
   try {
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     const session = await requireAuth();
     const body = await request.json();
     const input = expenseSchema.parse(body);
+    await assertListValue("expense-category", input.category);
 
     await connectDB();
     const expense = await Expense.create({

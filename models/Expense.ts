@@ -2,14 +2,7 @@ import mongoose, { Schema, type Document, type Model, type Types } from "mongoos
 
 export interface IExpense extends Document {
   title: string;
-  category:
-    | "materials"
-    | "equipment"
-    | "travel"
-    | "utilities"
-    | "marketing"
-    | "maintenance"
-    | "other";
+  category: string;
   amount: number;
   date: Date;
   submittedBy: Types.ObjectId;
@@ -24,19 +17,7 @@ export interface IExpense extends Document {
 const ExpenseSchema = new Schema<IExpense>(
   {
     title: { type: String, required: true, trim: true },
-    category: {
-      type: String,
-      enum: [
-        "materials",
-        "equipment",
-        "travel",
-        "utilities",
-        "marketing",
-        "maintenance",
-        "other",
-      ],
-      required: true,
-    },
+    category: { type: String, required: true, trim: true }, // from the "expense-category" list
     amount: { type: Number, required: true, min: 0 },
     date: { type: Date, required: true },
     submittedBy: { type: Schema.Types.ObjectId, ref: "Employee", required: true },

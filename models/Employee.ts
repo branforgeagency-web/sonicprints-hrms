@@ -10,7 +10,7 @@ export interface IEmployee extends Document {
   role: UserRole;
   department: string;
   designation: string;
-  employmentType: "full-time" | "part-time" | "contract" | "intern";
+  employmentType: string; // from the "employment-type" list
   status: "active" | "on-leave" | "terminated" | "resigned";
   joiningDate: Date;
   baseSalary: number;
@@ -37,11 +37,7 @@ const EmployeeSchema = new Schema<IEmployee>(
     },
     department: { type: String, required: true, trim: true },
     designation: { type: String, required: true, trim: true },
-    employmentType: {
-      type: String,
-      enum: ["full-time", "part-time", "contract", "intern"],
-      default: "full-time",
-    },
+    employmentType: { type: String, default: "full-time", trim: true },
     status: {
       type: String,
       enum: ["active", "on-leave", "terminated", "resigned"],

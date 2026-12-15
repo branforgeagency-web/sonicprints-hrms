@@ -4,7 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Plus, Check, X, Upload, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input, Select, Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge, statusVariant } from "@/components/ui/badge";
 import { ModalDialog } from "@/components/ui/dialog";
@@ -18,6 +18,7 @@ import {
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { UserRole } from "@/lib/permissions/roles";
 import { RowDeleteButton } from "@/components/ui/row-delete-button";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 interface ExpenseRow {
   _id: string;
@@ -29,6 +30,8 @@ interface ExpenseRow {
   receiptUrl: string;
   submittedBy?: { _id: string; name: string; department: string };
 }
+
+const EXPENSE_LISTS = ["expense-category"] as const;
 
 export function ExpensesClient({
   currentUserRole,
@@ -52,6 +55,7 @@ export function ExpensesClient({
   });
 
   const canApprove = ["admin", "hr"].includes(currentUserRole);
+  const { lists, reload: reloadLists, labelOf } = useLists(EXPENSE_LISTS);
 
   const loadExpenses = React.useCallback(async () => {
     setLoading(true);
@@ -177,7 +181,7 @@ export function ExpensesClient({
             expenses.map((ex) => (
               <TableRow key={ex._id}>
                 <Td className="font-medium">{ex.title}</Td>
-                <Td className="capitalize">{ex.category}</Td>
+                <Td>{labelOf("expense-category", ex.category)}</Td>
                 <Td>{ex.submittedBy?.name || "—"}</Td>
                 <Td>{formatDate(ex.date)}</Td>
                 <Td className="font-semibold">{formatCurrency(ex.amount)}</Td>
@@ -264,21 +268,15 @@ export function ExpensesClient({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="ex-cat">Category</Label>
-              <Select
+              <ListSelect
                 id="ex-cat"
+                kind="expense-category"
+                required
                 value={formState.category}
-                onChange={(e) =>
-                  setFormState({ ...formState, category: e.target.value })
-                }
-              >
-                <option value="materials">Printing Materials</option>
-                <option value="equipment">Equipment</option>
-                <option value="travel">Travel</option>
-                <option value="utilities">Utilities</option>
-                <option value="marketing">Marketing</option>
-                <option value="maintenance">Maintenance</option>
-                <option value="other">Other</option>
-              </Select>
+                list={lists["expense-category"]}
+                onAdded={reloadLists}
+                onChange={(category) => setFormState({ ...formState, category })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ex-amt">Amount (INR)</Label>

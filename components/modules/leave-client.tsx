@@ -4,7 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Plus, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input, Select, Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge, statusVariant } from "@/components/ui/badge";
 import { ModalDialog } from "@/components/ui/dialog";
@@ -18,6 +18,7 @@ import {
 import { formatDate } from "@/lib/utils";
 import type { UserRole } from "@/lib/permissions/roles";
 import { RowDeleteButton } from "@/components/ui/row-delete-button";
+import { ListSelect, useLists } from "@/components/ui/list-select";
 
 interface LeaveRow {
   _id: string;
@@ -34,6 +35,8 @@ interface LeaveRow {
     department: string;
   };
 }
+
+const LEAVE_LISTS = ["leave-type"] as const;
 
 export function LeaveClient({
   currentUserRole,
@@ -54,6 +57,7 @@ export function LeaveClient({
 
   const canApprove = ["admin", "hr", "manager"].includes(currentUserRole);
   const isHrOrAdmin = ["admin", "hr"].includes(currentUserRole);
+  const { lists, reload: reloadLists, labelOf } = useLists(LEAVE_LISTS);
   const todayStr = new Date().toISOString().slice(0, 10);
 
   function canCancel(lv: LeaveRow) {
@@ -164,7 +168,7 @@ export function LeaveClient({
                     {lv.employee?.department}
                   </div>
                 </Td>
-                <Td className="capitalize">{lv.leaveType}</Td>
+                <Td>{labelOf("leave-type", lv.leaveType)}</Td>
                 <Td>
                   {formatDate(lv.startDate)} – {formatDate(lv.endDate)}
                 </Td>
@@ -200,7 +204,7 @@ export function LeaveClient({
                     {(isHrOrAdmin || (lv.employee?._id === currentUserId && lv.status === "pending")) && (
                       <RowDeleteButton
                         url={`/api/leave/${lv._id}`}
-                        label={`${lv.leaveType} leave of ${lv.employee?.name ?? "employee"}`}
+                        label={`${labelOf("leave-type", lv.leaveType)} leave of ${lv.employee?.name ?? "employee"}`}
                         onDeleted={loadLeaves}
                       />
                     )}
@@ -229,20 +233,15 @@ export function LeaveClient({
         <form onSubmit={submitLeave} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="lv-type">Leave Type</Label>
-            <Select
+            <ListSelect
               id="lv-type"
+              kind="leave-type"
+              required
               value={formState.leaveType}
-              onChange={(e) =>
-                setFormState({ ...formState, leaveType: e.target.value })
-              }
-            >
-              <option value="casual">Casual Leave</option>
-              <option value="sick">Sick Leave</option>
-              <option value="annual">Annual Leave</option>
-              <option value="maternity">Maternity Leave</option>
-              <option value="paternity">Paternity Leave</option>
-              <option value="unpaid">Unpaid Leave</option>
-            </Select>
+              list={lists["leave-type"]}
+              onAdded={reloadLists}
+              onChange={(leaveType) => setFormState({ ...formState, leaveType })}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">

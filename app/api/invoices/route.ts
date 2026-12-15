@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Invoice } from "@/models/Invoice";
 import { invoiceSchema } from "@/lib/validations/schemas";
@@ -10,7 +10,7 @@ import { NOT_NON_GST } from "@/lib/auth/non-gst";
 
 export async function GET(request: Request) {
   try {
-    await requireRoles(["admin"]);
+    await requireSection("invoices");
     await connectDB();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await requireRoles(["admin"]);
+    const session = await requireSection("invoices");
     const body = await request.json();
     // The main app only creates GST invoices.
     const input = { ...invoiceSchema.parse(body), invoiceType: "with-gst" as const };

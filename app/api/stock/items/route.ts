@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { stockItemSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { createStockItem, listStockItems } from "@/services/stock.service";
 
-const STOCK_ROLES = ["admin", "manager"] as const;
-
 export async function GET(request: Request) {
   try {
-    await requireRoles(STOCK_ROLES);
+    await requireSection("stock");
     const { searchParams } = new URL(request.url);
     const items = await listStockItems({
       search: searchParams.get("search") || undefined,
@@ -24,7 +22,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await requireRoles(STOCK_ROLES);
+    const session = await requireSection("stock");
     const body = await request.json();
     const input = stockItemSchema.parse(body);
     const item = await createStockItem(input, session.employeeId);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { handleApiError } from "@/lib/utils/api-response";
 import { getMonthlyRegister, listMovements, listStockItems } from "@/services/stock.service";
 import { businessDate } from "@/lib/utils/dates";
@@ -14,7 +14,7 @@ function styleHeader(sheet: ExcelJS.Worksheet) {
 
 export async function GET(request: Request) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection("stock");
     const { searchParams } = new URL(request.url);
     const rawType = searchParams.get("type");
     const type = rawType === "movements" ? "movements" : rawType === "register" ? "register" : "items";

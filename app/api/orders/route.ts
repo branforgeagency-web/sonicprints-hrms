@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Order } from "@/models/Order";
 import { orderSchema } from "@/lib/validations/schemas";
@@ -9,7 +9,7 @@ import { getOrderMaterialCosts } from "@/services/stock.service";
 
 export async function GET(request: Request) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection(["orders", "stock"]);
     await connectDB();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await requireRoles(["admin", "manager"]);
+    const session = await requireSection("orders");
     const body = await request.json();
     const input = orderSchema.parse(body);
 

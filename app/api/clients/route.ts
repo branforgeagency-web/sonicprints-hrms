@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Client } from "@/models/Client";
 import { clientSchema } from "@/lib/validations/schemas";
@@ -8,7 +8,7 @@ import { searchRegex } from "@/lib/utils/regex";
 
 export async function GET(request: Request) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection("clients");
     await connectDB();
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search");
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection("clients");
     const body = await request.json();
     const input = clientSchema.parse(body);
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { stockRegisterCellSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { getMonthlyRegister, setRegisterCell } from "@/services/stock.service";
@@ -11,7 +11,7 @@ function currentMonth() {
 
 export async function GET(request: Request) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection("stock");
     const { searchParams } = new URL(request.url);
     const register = await getMonthlyRegister(searchParams.get("month") || currentMonth(), {
       category: searchParams.get("category") || undefined,
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 /** Set one cell of the register (item + date + used/waste/purchased) to a new total. */
 export async function POST(request: Request) {
   try {
-    const session = await requireRoles(["admin", "manager"]);
+    const session = await requireSection("stock");
     const input = stockRegisterCellSchema.parse(await request.json());
     const result = await setRegisterCell(input, session.employeeId);
     return NextResponse.json({ result });

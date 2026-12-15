@@ -141,23 +141,8 @@ export function canAccessRoute(role: UserRole, pathname: string): boolean {
   if (pathname.startsWith("/dashboard/manager"))
     return role === "admin" || role === "manager";
   if (pathname.startsWith("/dashboard/employee")) return true;
-  if (
-    pathname.startsWith("/settings") ||
-    pathname.startsWith("/payroll") ||
-    pathname.startsWith("/invoices") ||
-    pathname.startsWith("/reports")
-  ) {
-    return role === "admin";
-  }
-  if (
-    pathname.startsWith("/clients") ||
-    pathname.startsWith("/orders") ||
-    pathname.startsWith("/stock")
-  ) {
-    return role === "admin" || role === "manager";
-  }
-  if (pathname.startsWith("/employees")) {
-    return role === "admin" || role === "hr" || role === "manager";
-  }
+  if (pathname.startsWith("/access-control")) return role === "admin";
+  // Every other section is decided by the admin in Access Control and checked
+  // against the database in AuthenticatedShell (see lib/permissions/access-control.ts).
   return true;
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Client } from "@/models/Client";
 import { clientSchema } from "@/lib/validations/schemas";
@@ -13,7 +14,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection("clients");
     const { id } = await context.params;
     const body = await request.json();
     const input = pickProvided(clientSchema.partial().parse(body), body);

@@ -24,9 +24,11 @@ import {
   LogOut,
   Menu,
   X,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getDefaultDashboardPath, type UserRole } from "@/lib/permissions/roles";
+import { SIDEBAR_SECTIONS, type SidebarSectionKey } from "@/lib/permissions/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
@@ -38,136 +40,50 @@ export interface PortalUser {
   department: string;
 }
 
-interface NavItem {
-  label: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  roles: UserRole[];
-}
+const SECTION_ICONS: Record<SidebarSectionKey, React.ComponentType<{ className?: string }>> = {
+  dashboard: LayoutDashboard,
+  employees: Users,
+  attendance: Clock,
+  leave: CalendarOff,
+  payroll: Wallet,
+  clients: Building2,
+  orders: Printer,
+  sales: IndianRupee,
+  payments: HandCoins,
+  purchases: ShoppingCart,
+  "daily-expenses": Coins,
+  "cash-count": Calculator,
+  stock: Package,
+  "expense-claims": Receipt,
+  invoices: FileText,
+  reports: BarChart3,
+  settings: Settings,
+  "access-control": ShieldCheck,
+};
 
 export function PortalShell({
   user,
+  visibleSections,
   children,
 }: {
   user: PortalUser;
+  visibleSections: SidebarSectionKey[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
-  const navItems: NavItem[] = [
-    {
-      label: "Dashboard",
-      href: getDefaultDashboardPath(user.role),
-      icon: LayoutDashboard,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Employees",
-      href: "/employees",
-      icon: Users,
-      roles: ["admin", "hr", "manager"],
-    },
-    {
-      label: "Attendance",
-      href: "/attendance",
-      icon: Clock,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Leave Management",
-      href: "/leave-management",
-      icon: CalendarOff,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Payroll",
-      href: "/payroll",
-      icon: Wallet,
-      roles: ["admin"],
-    },
-    {
-      label: "Clients",
-      href: "/clients",
-      icon: Building2,
-      roles: ["admin", "manager"],
-    },
-    {
-      label: "Orders",
-      href: "/orders",
-      icon: Printer,
-      roles: ["admin", "manager"],
-    },
-    // {
-    //   label: "Products",
-    //   href: "/products",
-    //   icon: Tags,
-    //   roles: ["admin", "hr", "manager", "employee"],
-    // },
-    {
-      label: "Daily Sales",
-      href: "/sales",
-      icon: IndianRupee,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Payments",
-      href: "/payments",
-      icon: HandCoins,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Daily Purchases",
-      href: "/purchases",
-      icon: ShoppingCart,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Daily Expenses",
-      href: "/daily-expenses",
-      icon: Coins,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Cash Count",
-      href: "/cash-count",
-      icon: Calculator,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Stock",
-      href: "/stock",
-      icon: Package,
-      roles: ["admin", "manager"],
-    },
-    {
-      label: "Expense Claims",
-      href: "/expenses",
-      icon: Receipt,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
-    {
-      label: "Invoices",
-      href: "/invoices",
-      icon: FileText,
-      roles: ["admin"],
-    },
-    {
-      label: "Reports",
-      href: "/reports",
-      icon: BarChart3,
-      roles: ["admin"],
-    },
-    {
-      label: "Settings",
-      href: "/settings",
-      icon: Settings,
-      roles: ["admin"],
-    },
-  ];
-
-  const visibleNav = navItems.filter((item) => item.roles.includes(user.role));
+  // Sidebar order and labels come from lib/permissions/sidebar.ts; which
+  // sections show is set by the admin in Access Control (passed in from the server).
+  const allowed = new Set<SidebarSectionKey>(visibleSections);
+  const visibleNav = SIDEBAR_SECTIONS.filter(
+    (s) => s.key === "dashboard" || allowed.has(s.key)
+  ).map((s) => ({
+    label: s.label,
+    href: s.key === "dashboard" ? getDefaultDashboardPath(user.role) : s.href,
+    icon: SECTION_ICONS[s.key],
+  }));
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });

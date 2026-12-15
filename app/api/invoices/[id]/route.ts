@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { NOT_NON_GST } from "@/lib/auth/non-gst";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Invoice } from "@/models/Invoice";
@@ -13,7 +14,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRoles(["admin"]);
+    await requireSection("invoices");
     const { id } = await context.params;
     const body = await request.json();
     const input = pickProvided(invoiceSchema.partial().parse(body), body);

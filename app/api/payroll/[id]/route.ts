@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Payroll } from "@/models/Payroll";
 import { payrollStatusSchema } from "@/lib/validations/schemas";
@@ -11,7 +12,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRoles(["admin"]);
+    await requireSection("payroll");
     const { id } = await context.params;
     const body = await request.json();
     const input = payrollStatusSchema.parse(body);

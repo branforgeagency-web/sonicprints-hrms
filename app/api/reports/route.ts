@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Employee } from "@/models/Employee";
 import { Payroll } from "@/models/Payroll";
@@ -12,12 +12,12 @@ import { handleApiError } from "@/lib/utils/api-response";
 
 export async function GET(request: Request) {
   try {
-    await requireRoles(["admin"]);
-    await connectDB();
-
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "summary";
     const format = searchParams.get("format") || "json";
+    // Reports section sees every report; Payroll section may also export payroll.
+    await requireSection(type === "payroll" && format === "excel" ? ["reports", "payroll"] : "reports");
+    await connectDB();
 
     if (format === "excel") {
       const workbook = new ExcelJS.Workbook();

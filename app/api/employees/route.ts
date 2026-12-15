@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { employeeCreateSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { createEmployee, listEmployees } from "@/services/employee.service";
 
 export async function GET(request: Request) {
   try {
-    const session = await requireRoles(["admin", "hr", "manager"]);
+    const session = await requireSection("employees");
     const { searchParams } = new URL(request.url);
     const employees = await listEmployees({
       search: searchParams.get("search") || undefined,

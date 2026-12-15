@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { stockItemSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { pickProvided } from "@/lib/utils/patch";
@@ -10,7 +11,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection("stock");
     const { id } = await context.params;
     const body = await request.json();
     const input = pickProvided(stockItemSchema.partial().parse(body), body);

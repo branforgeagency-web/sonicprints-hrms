@@ -1,7 +1,8 @@
 import * as React from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { canAccessRoute } from "@/lib/permissions/roles";
+import { canAccessRoute, getDefaultDashboardPath } from "@/lib/permissions/roles";
+import { canRoleOpenPath, getVisibleSections } from "@/lib/permissions/access-control";
 import { PortalShell } from "@/components/layout/portal-shell";
 
 export async function AuthenticatedShell({
@@ -18,6 +19,12 @@ export async function AuthenticatedShell({
   if (!canAccessRoute(session.role, routePath)) {
     redirect("/dashboard/employee");
   }
+  // Sections the admin turned off for this role in Access Control.
+  if (!(await canRoleOpenPath(session.role, routePath))) {
+    redirect(getDefaultDashboardPath(session.role));
+  }
+
+  const visibleSections = await getVisibleSections(session.role);
 
   return (
     <PortalShell
@@ -28,6 +35,7 @@ export async function AuthenticatedShell({
         role: session.role,
         department: session.department,
       }}
+      visibleSections={visibleSections}
     >
       {children}
     </PortalShell>

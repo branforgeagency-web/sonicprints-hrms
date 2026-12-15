@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireAuth, requireRoles } from "@/lib/auth/session";
+import { requireAuth } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { connectDB } from "@/lib/mongodb/connect";
 import { Settings } from "@/models/Settings";
 import { settingsSchema } from "@/lib/validations/schemas";
@@ -21,7 +22,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    await requireRoles(["admin"]);
+    await requireSection("settings");
     const body = await request.json();
     const input = settingsSchema.parse(body);
 

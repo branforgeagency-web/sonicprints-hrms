@@ -8,9 +8,6 @@ export const dynamic = "force-dynamic";
 export default async function EmployeesPage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!["admin", "hr", "manager"].includes(session.role)) {
-    redirect("/dashboard/employee");
-  }
 
   return (
     <AuthenticatedShell routePath="/employees">

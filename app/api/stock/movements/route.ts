@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { stockMovementSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { listMovements, recordMovement } from "@/services/stock.service";
 
 export async function GET(request: Request) {
   try {
-    await requireRoles(["admin", "manager"]);
+    await requireSection("stock");
     const { searchParams } = new URL(request.url);
     const movements = await listMovements({
       itemId: searchParams.get("itemId") || undefined,
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await requireRoles(["admin", "manager"]);
+    const session = await requireSection("stock");
     const body = await request.json();
     const input = stockMovementSchema.parse(body);
     const movement = await recordMovement(input, session.employeeId);

@@ -10,9 +10,6 @@ export const dynamic = "force-dynamic";
 export default async function OrdersPage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!["admin", "manager"].includes(session.role)) {
-    redirect("/dashboard/employee");
-  }
 
   await connectDB();
   const clients = await Client.find({ status: "active" })

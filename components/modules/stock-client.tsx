@@ -40,6 +40,7 @@ import { SupplierDialog } from "@/components/modules/stock/supplier-dialog";
 import { RegisterView } from "@/components/modules/stock/register-view";
 import { ListsDialog } from "@/components/modules/stock/lists-dialog";
 import { RowDeleteButton } from "@/components/ui/row-delete-button";
+import { Loader } from "@/components/ui/loader";
 
 interface SummaryData {
   totalItems: number;
@@ -308,8 +309,8 @@ export function StockClient({ currentUserRole }: { currentUserRole: UserRole }) 
           <tbody>
             {loading ? (
               <TableRow>
-                <Td colSpan={8} className="py-8 text-center text-[#5c665e]">
-                  Loading stock items...
+                <Td colSpan={8} className="py-2 text-center">
+                  <Loader label="Loading stock items..." />
                 </Td>
               </TableRow>
             ) : items.length === 0 ? (

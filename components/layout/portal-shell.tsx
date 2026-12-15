@@ -18,7 +18,6 @@ import {
   ShoppingCart,
   Coins,
   Calculator,
-  Tags,
   FileText,
   BarChart3,
   Settings,
@@ -100,12 +99,12 @@ export function PortalShell({
       icon: Printer,
       roles: ["admin", "manager"],
     },
-    {
-      label: "Products",
-      href: "/products",
-      icon: Tags,
-      roles: ["admin", "hr", "manager", "employee"],
-    },
+    // {
+    //   label: "Products",
+    //   href: "/products",
+    //   icon: Tags,
+    //   roles: ["admin", "hr", "manager", "employee"],
+    // },
     {
       label: "Daily Sales",
       href: "/sales",
@@ -257,7 +256,7 @@ export function PortalShell({
 
   return (
     <div className="flex min-h-screen bg-[#faf9f6]">
-      <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 self-start lg:block">{sidebarContent}</aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -265,7 +264,7 @@ export function PortalShell({
             className="fixed inset-0 bg-[#0d1f14]/65"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[80vw]">{sidebarContent}</aside>
+          <aside className="relative z-10 h-full w-64 max-w-[80vw]">{sidebarContent}</aside>
         </div>
       )}
 

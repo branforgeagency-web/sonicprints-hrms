@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Copy, Download, Minus, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Download, Minus, Plus, Trash2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn, formatCurrency } from "@/lib/utils";
 import { RowDeleteButton } from "@/components/ui/row-delete-button";
+import { Loader } from "@/components/ui/loader";
 
 const NOTES = [500, 200, 100, 50, 20, 10] as const;
 const COINS = [10, 5, 2, 1] as const;
@@ -65,6 +66,7 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
   const [remarks, setRemarks] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
+  const [editing, setEditing] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -106,6 +108,7 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
   const liveDiff = day && day.expected !== null ? Math.round((total - day.expected) * 100) / 100 : null;
 
   function pickDate(d: string) {
+    setEditing(false);
     setDate(d);
     if (d.slice(0, 7) !== month) {
       setLoading(true);
@@ -124,16 +127,32 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
 
   async function save() {
     setBusy(true);
-    const res = await fetch("/api/cash-counts", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date, notes, coins, remarks }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(day?.count && editing ? `/api/cash-counts/${date}` : "/api/cash-counts", {
+        method: day?.count && editing ? "PATCH" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date, notes, coins, remarks }),
+      });
+    } catch {
+      setBusy(false);
+      return toast.error("Network error while saving cash count");
+    }
     setBusy(false);
     const json = await res.json().catch(() => ({}));
     if (!res.ok) return toast.error(json.error || "Could not save");
     toast.success(`Cash count saved for ${showDate(date)}`);
+    setEditing(false);
     setVersion((v) => v + 1);
+  }
+
+  function cancelEdit() {
+    if (day?.count) {
+      setNotes({ ...emptyPieces(NOTES), ...day.count.notes });
+      setCoins({ ...emptyPieces(COINS), ...day.count.coins });
+      setRemarks(day.count.remarks ?? "");
+    }
+    setEditing(false);
   }
 
   async function remove() {
@@ -157,11 +176,12 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
           ₹{value}
         </span>
         <div className="flex items-center gap-1">
-          <Button type="button" size="icon" variant="outline" className="h-9 w-9" aria-label={`One less ₹${value} ${kind}`} onClick={() => change(pcs - 1)}>
+          <Button type="button" size="icon" variant="outline" className="h-9 w-9" disabled={Boolean(day?.count && !editing)} aria-label={`One less ₹${value} ${kind}`} onClick={() => change(pcs - 1)}>
             <Minus className="h-3.5 w-3.5" />
           </Button>
           <Input
             type="number"
+            disabled={Boolean(day?.count && !editing)}
             min={0}
             step={1}
             inputMode="numeric"
@@ -172,7 +192,7 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => change(Math.floor(Number(e.target.value) || 0))}
           />
-          <Button type="button" size="icon" variant="outline" className="h-9 w-9" aria-label={`One more ₹${value} ${kind}`} onClick={() => change(pcs + 1)}>
+          <Button type="button" size="icon" variant="outline" className="h-9 w-9" disabled={Boolean(day?.count && !editing)} aria-label={`One more ₹${value} ${kind}`} onClick={() => change(pcs + 1)}>
             <Plus className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -208,12 +228,15 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
               <Label htmlFor="cc-date">Date</Label>
               <Input id="cc-date" type="date" className="w-44" max={ymd(new Date())} value={date} onChange={(e) => e.target.value && pickDate(e.target.value)} />
             </div>
-            <Button type="button" variant="outline" onClick={copyPrevious}>
+            <Button type="button" variant="outline" onClick={copyPrevious} disabled={Boolean(day?.count && !editing)}>
               <Copy className="h-4 w-4" />
               Copy previous day
             </Button>
             {day?.count && (
-              <span className="pb-2 text-xs text-[#7a837c]">Saved · counted by {day.count.countedByName}</span>
+              <div className="flex items-center gap-2 pb-1">
+                <span className="text-xs text-[#7a837c]">Saved · counted by {day.count.countedByName}</span>
+                {!editing && <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Edit Count</Button>}
+              </div>
             )}
           </div>
           <div className="grid gap-6 md:grid-cols-2">
@@ -234,7 +257,7 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
               </div>
               <div className="space-y-1.5 pt-3">
                 <Label htmlFor="cc-remarks">Remarks</Label>
-                <Input id="cc-remarks" placeholder="e.g. ₹59 excess coins found" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+                <Input id="cc-remarks" disabled={Boolean(day?.count && !editing)} placeholder="e.g. ₹59 excess coins found" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
               </div>
             </div>
           </div>
@@ -268,7 +291,12 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
             {day?.expected == null && <p className="text-xs text-[#7a837c]">Expected appears once there is an earlier count to start from.</p>}
           </div>
           <div className="flex gap-2">
-            <Button className="flex-1" onClick={save} disabled={busy}>
+            {editing && day?.count && (
+              <Button type="button" variant="outline" onClick={cancelEdit} disabled={busy}>
+                Cancel
+              </Button>
+            )}
+            <Button className="flex-1" onClick={save} disabled={busy || Boolean(day?.count && !editing)}>
               {busy ? "Saving…" : day?.count ? "Update Count" : "Save Count"}
             </Button>
             {canManage && day?.count && (
@@ -304,7 +332,7 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
               <th className="border-l border-white/15 px-2.5 py-2 text-right" rowSpan={2}>Net Total</th>
               <th className="px-2.5 py-2 text-right" rowSpan={2}>Expected</th>
               <th className="px-2.5 py-2 text-right" rowSpan={2}>Short / Excess</th>
-              {canManage && <th className="px-2" rowSpan={2} aria-label="Delete" />}
+              <th className="px-2" rowSpan={2} aria-label="Actions" />
             </tr>
             <tr className="bg-[#1c3324] text-white/90">
               {NOTES.map((v) => (
@@ -320,8 +348,8 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
           <tbody>
             {loading && days.length === 0 ? (
               <tr>
-                <td colSpan={17} className="py-10 text-center text-sm text-[#5c665e]">
-                  Loading…
+                <td colSpan={17} className="py-2 text-center">
+                  <Loader label="Loading cash counts..." />
                 </td>
               </tr>
             ) : days.length === 0 ? (
@@ -357,17 +385,32 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
                     <td className="px-2.5 py-1.5 text-right">
                       <DiffBadge diff={d.difference} />
                     </td>
-                    {canManage && (
-                      <td className="px-1 py-0.5 text-right">
+                    <td className="px-1 py-0.5 text-right">
+                      <div className="inline-flex items-center gap-1">
                         {c && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Edit cash count for ${showDate(d.date)}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              pickDate(d.date);
+                              setEditing(true);
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        {canManage && c && (
                           <RowDeleteButton
                             url={`/api/cash-counts/${d.date}`}
                             label={`cash count of ${showDate(d.date)}`}
                             onDeleted={() => setVersion((v) => v + 1)}
                           />
                         )}
-                      </td>
-                    )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })

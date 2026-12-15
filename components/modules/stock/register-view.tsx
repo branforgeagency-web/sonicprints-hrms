@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatQty, sendJson, useApi, type StockOptionRow } from "@/components/modules/stock/types";
+import { Loader } from "@/components/ui/loader";
 
 type Kind = "used" | "waste" | "purchased";
 
@@ -96,12 +97,23 @@ export function RegisterView({
     const key = `${item._id}-${day}-${kind}`;
     setSaving(key);
     const date = `${month}-${String(day).padStart(2, "0")}`;
-    const { ok, data: res } = await sendJson("/api/stock/register", "POST", {
-      itemId: item._id,
-      date,
-      kind,
-      value,
-    });
+    let ok: boolean;
+    let res: { error?: string };
+    try {
+      const response = await sendJson("/api/stock/register", "POST", {
+        itemId: item._id,
+        date,
+        kind,
+        value,
+      });
+      ok = response.ok;
+      res = response.data;
+    } catch {
+      setSaving(null);
+      toast.error("Network error while saving stock check");
+      reload();
+      return false;
+    }
     setSaving(null);
     if (!ok) {
       toast.error(res.error || "Could not save");
@@ -182,8 +194,8 @@ export function RegisterView({
       {error ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>
       ) : loading && items.length === 0 ? (
-        <div className="rounded-xl border border-[#e5e2dc] bg-white py-10 text-center text-sm text-[#5c665e]">
-          Loading register...
+        <div className="rounded-xl border border-[#e5e2dc] bg-white">
+          <Loader label="Loading stock register..." />
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-[#e5e2dc] bg-white py-10 text-center text-sm text-[#5c665e]">

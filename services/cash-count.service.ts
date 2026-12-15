@@ -35,6 +35,14 @@ export async function saveCashCount(input: CashCountInput, user: { employeeId: s
   ).lean();
 }
 
+export async function updateCashCount(input: CashCountInput, user: { employeeId: string }) {
+  await connectDB();
+  const date = parseBusinessDate(input.date);
+  if (Number.isNaN(date.getTime())) throw new AppError("Invalid date.");
+  if (!(await CashCount.exists({ date }))) return null;
+  return saveCashCount(input, user);
+}
+
 export async function deleteCashCount(dateStr: string) {
   await connectDB();
   return CashCount.findOneAndDelete({ date: parseBusinessDate(dateStr) }).lean();

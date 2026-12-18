@@ -8,10 +8,14 @@ import {
   Receipt,
   IndianRupee,
   AlertTriangle,
+  TrendingUp,
+  TrendingDown,
+  Wallet,
 } from "lucide-react";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { LowStockCard } from "@/components/dashboard/low-stock-card";
+import { AdminReportBar } from "@/components/dashboard/admin-report-bar";
 import { CashflowChart, DepartmentChart } from "@/components/charts/dashboard-charts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge, statusVariant } from "@/components/ui/badge";
@@ -34,13 +38,16 @@ export default async function AdminDashboardPage() {
   return (
     <AuthenticatedShell routePath="/dashboard/admin">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Admin Executive Dashboard
-          </h1>
-          <p className="text-sm text-slate-500">
-            Real-time workforce, production orders, sales, and financial overview.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Admin Executive Dashboard
+            </h1>
+            <p className="text-sm text-slate-500">
+              Real-time workforce, production orders, sales, and financial overview.
+            </p>
+          </div>
+          <AdminReportBar />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -65,12 +72,48 @@ export default async function AdminDashboardPage() {
             accentClass="bg-[#eef3ef] text-[#0d1f14]"
           />
           <StatCard
-            title="Paid Revenue"
+            title="Total Collected Revenue"
             value={formatCurrency(metrics.totalRevenue)}
-            subtitle={`${metrics.overdueInvoices} overdue invoices`}
+            subtitle={`${metrics.overdueInvoices} overdue invoices · ${metrics.totalSalesDue.count} unpaid sales`}
             icon={<IndianRupee className="h-5 w-5" />}
             accentClass="bg-[#fdf3eb] text-[#b85a14]"
           />
+        </div>
+
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#5c665e]">
+            {data.monthLabel} Financial Summary
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              title="Monthly Sales"
+              value={formatCurrency(metrics.monthlySales.total)}
+              subtitle={`${metrics.monthlySales.count} sales · Paid ${formatCurrency(metrics.monthlySales.paid)}`}
+              icon={<ShoppingBag className="h-5 w-5" />}
+              accentClass="bg-[#eef3ef] text-[#0d1f14]"
+            />
+            <StatCard
+              title="Monthly Revenue (Collected)"
+              value={formatCurrency(metrics.monthlyRevenue)}
+              subtitle={`Payments ${formatCurrency(metrics.monthlyPayments.total)} · Invoices ${formatCurrency(metrics.monthlyPaidInvoices.total)}`}
+              icon={<TrendingUp className="h-5 w-5" />}
+              accentClass="bg-emerald-50 text-emerald-700"
+            />
+            <StatCard
+              title="Monthly Expenses & Purchases"
+              value={formatCurrency(metrics.monthlyExpenses)}
+              subtitle={`Expenses ${formatCurrency(metrics.monthlyDailyExpenses.total + metrics.monthlyExpenseClaims.total)} · Purchases ${formatCurrency(metrics.monthlyPurchases.total)}`}
+              icon={<TrendingDown className="h-5 w-5" />}
+              accentClass="bg-rose-50 text-rose-700"
+            />
+            <StatCard
+              title="Monthly Net Cashflow"
+              value={formatCurrency(metrics.monthlyNet)}
+              subtitle={`Total sales due: ${formatCurrency(metrics.totalSalesDue.total)}`}
+              icon={<Wallet className="h-5 w-5" />}
+              accentClass={metrics.monthlyNet >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
+            />
+          </div>
         </div>
 
         <LowStockCard />
@@ -107,6 +150,58 @@ export default async function AdminDashboardPage() {
           <CashflowChart data={data.cashflow} />
           <DepartmentChart data={data.departmentDistribution} />
         </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent Daily Sales</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {data.recentSales.length === 0 ? (
+              <p className="text-sm text-slate-500">No daily sales recorded yet.</p>
+            ) : (
+              <DataTableWrapper label="Recent daily sales">
+                <TableHead>
+                  <tr>
+                    <Th>SL #</Th>
+                    <Th>Date</Th>
+                    <Th>Customer</Th>
+                    <Th>Product</Th>
+                    <Th>Qty</Th>
+                    <Th>Total</Th>
+                    <Th>Paid</Th>
+                    <Th>Balance</Th>
+                  </tr>
+                </TableHead>
+                <tbody>
+                  {data.recentSales.map((s: {
+                    _id: string;
+                    saleNumber: string;
+                    date: string;
+                    customerName: string;
+                    product: string;
+                    qty: number;
+                    total: number;
+                    paid: number;
+                    balance: number;
+                  }) => (
+                    <TableRow key={s._id}>
+                      <Td className="font-medium">{s.saleNumber}</Td>
+                      <Td>{formatDate(s.date)}</Td>
+                      <Td>{s.customerName}</Td>
+                      <Td>{s.product}</Td>
+                      <Td>{s.qty}</Td>
+                      <Td>{formatCurrency(s.total)}</Td>
+                      <Td>{formatCurrency(s.paid)}</Td>
+                      <Td className={s.balance > 0 ? "font-medium text-amber-700" : "text-emerald-700"}>
+                        {formatCurrency(s.balance)}
+                      </Td>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </DataTableWrapper>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>

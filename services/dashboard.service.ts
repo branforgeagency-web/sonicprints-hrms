@@ -6,6 +6,9 @@ import { Payroll } from "@/models/Payroll";
 import { Client } from "@/models/Client";
 import { Order } from "@/models/Order";
 import { Sale } from "@/models/Sale";
+import { Payment } from "@/models/Payment";
+import { Purchase } from "@/models/Purchase";
+import { DailyExpense } from "@/models/DailyExpense";
 import { Expense } from "@/models/Expense";
 import { Invoice } from "@/models/Invoice";
 import { StockItem } from "@/models/StockItem";
@@ -24,6 +27,9 @@ export async function getAdminDashboardData() {
   await connectDB();
   await markOverdueInvoices();
   const today = todayStartUTC();
+  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  const nextMonthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1));
+  const monthLabel = monthStart.toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 
   const [
     totalEmployees,
@@ -33,15 +39,29 @@ export async function getAdminDashboardData() {
     totalClients,
     activeOrders,
     todaySalesAgg,
+    monthlySalesAgg,
+    monthlyPaymentsAgg,
+    monthlyPurchasesAgg,
+    monthlyDailyExpensesAgg,
+    monthlyExpenseClaimsAgg,
+    monthlyPaidInvoicesAgg,
+    totalSalesDueAgg,
     pendingExpenses,
     paidInvoices,
+    allSalesPaidAgg,
+    allPaymentsAgg,
     overdueInvoices,
     lowStockCount,
     recentOrders,
     recentInvoices,
+    recentSales,
     departmentAgg,
-    monthlyRevenueAgg,
-    monthlyExpenseAgg,
+    monthlyInvoiceRevAgg,
+    monthlySaleRevAgg,
+    monthlyPaymentRevAgg,
+    monthlyClaimExpAgg,
+    monthlyDailyExpAgg,
+    monthlyPurchaseExpAgg,
   ] = await Promise.all([
     Employee.countDocuments(),
     Employee.countDocuments({ status: "active" }),
@@ -53,16 +73,86 @@ export async function getAdminDashboardData() {
       { $match: { date: today } },
       { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } },
     ]),
+    Sale.aggregate<{
+      total: number;
+      paid: number;
+      balance: number;
+      cash: number;
+      upi: number;
+      neft: number;
+      credit: number;
+      count: number;
+    }>([
+      { $match: { date: { $gte: monthStart, $lt: nextMonthStart } } },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: "$total" },
+          paid: { $sum: "$paid" },
+          balance: { $sum: "$balance" },
+          cash: { $sum: "$cash" },
+          upi: { $sum: "$upi" },
+          neft: { $sum: "$neft" },
+          credit: { $sum: "$credit" },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+    Payment.aggregate<{ total: number; count: number }>([
+      { $match: { date: { $gte: monthStart, $lt: nextMonthStart } } },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    Purchase.aggregate<{ total: number; count: number }>([
+      { $match: { date: { $gte: monthStart, $lt: nextMonthStart } } },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    DailyExpense.aggregate<{ total: number; count: number }>([
+      { $match: { date: { $gte: monthStart, $lt: nextMonthStart } } },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    Expense.aggregate<{ total: number; count: number }>([
+      {
+        $match: {
+          status: { $in: ["approved", "reimbursed"] },
+          date: { $gte: monthStart, $lt: nextMonthStart },
+        },
+      },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    Invoice.aggregate<{ total: number; count: number }>([
+      {
+        $match: {
+          status: "paid",
+          ...NOT_NON_GST,
+          $or: [
+            { paidDate: { $gte: monthStart, $lt: nextMonthStart } },
+            { paidDate: null, issueDate: { $gte: monthStart, $lt: nextMonthStart } },
+          ],
+        },
+      },
+      { $group: { _id: null, total: { $sum: "$totalAmount" }, count: { $sum: 1 } } },
+    ]),
+    Sale.aggregate<{ total: number; count: number }>([
+      { $match: { balance: { $gt: 0 } } },
+      { $group: { _id: null, total: { $sum: "$balance" }, count: { $sum: 1 } } },
+    ]),
     Expense.countDocuments({ status: "pending" }),
     // Without-GST bills are password-protected, so they are left out of dashboard figures.
     Invoice.aggregate([
       { $match: { status: "paid", ...NOT_NON_GST } },
       { $group: { _id: null, total: { $sum: "$totalAmount" } } },
     ]),
+    Sale.aggregate([{ $group: { _id: null, total: { $sum: "$paid" } } }]),
+    Payment.aggregate([{ $group: { _id: null, total: { $sum: "$amount" } } }]),
     Invoice.countDocuments({ status: "overdue", ...NOT_NON_GST }),
     StockItem.countDocuments({ isActive: true, $expr: { $lte: ["$currentQty", "$reorderLevel"] } }),
     Order.find().populate("client", "company name").sort({ createdAt: -1 }).limit(5).lean(),
     Invoice.find(NOT_NON_GST).populate("client", "company name").sort({ createdAt: -1 }).limit(5).lean(),
+    Sale.find()
+      .select("saleNumber date customerName product qty total paid balance staffName")
+      .sort({ date: -1, createdAt: -1 })
+      .limit(5)
+      .lean(),
     Employee.aggregate([
       { $group: { _id: "$department", count: { $sum: 1 } } },
       { $sort: { count: -1 } },
@@ -79,7 +169,32 @@ export async function getAdminDashboardData() {
           revenue: { $sum: "$totalAmount" },
         },
       },
-      // Latest 6 months (sorted newest first, then re-ordered below).
+      { $sort: { "_id.year": -1, "_id.month": -1 } },
+      { $limit: 6 },
+    ]),
+    Sale.aggregate([
+      {
+        $group: {
+          _id: {
+            year: { $year: { date: "$date", timezone: APP_TIMEZONE } },
+            month: { $month: { date: "$date", timezone: APP_TIMEZONE } },
+          },
+          revenue: { $sum: "$paid" },
+        },
+      },
+      { $sort: { "_id.year": -1, "_id.month": -1 } },
+      { $limit: 6 },
+    ]),
+    Payment.aggregate([
+      {
+        $group: {
+          _id: {
+            year: { $year: { date: "$date", timezone: APP_TIMEZONE } },
+            month: { $month: { date: "$date", timezone: APP_TIMEZONE } },
+          },
+          revenue: { $sum: "$amount" },
+        },
+      },
       { $sort: { "_id.year": -1, "_id.month": -1 } },
       { $limit: 6 },
     ]),
@@ -94,31 +209,77 @@ export async function getAdminDashboardData() {
       { $sort: { "_id.year": -1, "_id.month": -1 } },
       { $limit: 6 },
     ]),
+    DailyExpense.aggregate([
+      {
+        $group: {
+          _id: {
+            year: { $year: { date: "$date", timezone: APP_TIMEZONE } },
+            month: { $month: { date: "$date", timezone: APP_TIMEZONE } },
+          },
+          expenses: { $sum: "$amount" },
+        },
+      },
+      { $sort: { "_id.year": -1, "_id.month": -1 } },
+      { $limit: 6 },
+    ]),
+    Purchase.aggregate([
+      {
+        $group: {
+          _id: {
+            year: { $year: { date: "$date", timezone: APP_TIMEZONE } },
+            month: { $month: { date: "$date", timezone: APP_TIMEZONE } },
+          },
+          expenses: { $sum: "$amount" },
+        },
+      },
+      { $sort: { "_id.year": -1, "_id.month": -1 } },
+      { $limit: 6 },
+    ]),
   ]);
 
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const cashflowMap = new Map<string, { month: string; revenue: number; expenses: number }>();
+  const touchMonth = (y: number, m: number) => {
+    const key = `${y}-${m}`;
+    let row = cashflowMap.get(key);
+    if (!row) {
+      row = { month: `${monthNames[m - 1]} ${y}`, revenue: 0, expenses: 0 };
+      cashflowMap.set(key, row);
+    }
+    return row;
+  };
 
-  for (const r of monthlyRevenueAgg) {
-    const key = `${r._id.year}-${r._id.month}`;
-    cashflowMap.set(key, {
-      month: `${monthNames[r._id.month - 1]} ${r._id.year}`,
-      revenue: r.revenue,
-      expenses: 0,
-    });
+  for (const agg of [monthlyInvoiceRevAgg, monthlySaleRevAgg, monthlyPaymentRevAgg]) {
+    for (const r of agg) {
+      touchMonth(r._id.year, r._id.month).revenue += r.revenue;
+    }
   }
-  for (const e of monthlyExpenseAgg) {
-    const key = `${e._id.year}-${e._id.month}`;
-    const existing = cashflowMap.get(key) ?? {
-      month: `${monthNames[e._id.month - 1]} ${e._id.year}`,
-      revenue: 0,
-      expenses: 0,
-    };
-    existing.expenses = e.expenses;
-    cashflowMap.set(key, existing);
+  for (const agg of [monthlyClaimExpAgg, monthlyDailyExpAgg, monthlyPurchaseExpAgg]) {
+    for (const e of agg) {
+      touchMonth(e._id.year, e._id.month).expenses += e.expenses;
+    }
   }
+
+  const mSales = monthlySalesAgg[0] ?? {
+    total: 0,
+    paid: 0,
+    balance: 0,
+    cash: 0,
+    upi: 0,
+    neft: 0,
+    credit: 0,
+    count: 0,
+  };
+  const mPayments = monthlyPaymentsAgg[0] ?? { total: 0, count: 0 };
+  const mPurchases = monthlyPurchasesAgg[0] ?? { total: 0, count: 0 };
+  const mDailyExp = monthlyDailyExpensesAgg[0] ?? { total: 0, count: 0 };
+  const mClaims = monthlyExpenseClaimsAgg[0] ?? { total: 0, count: 0 };
+  const mPaidInv = monthlyPaidInvoicesAgg[0] ?? { total: 0, count: 0 };
+  const monthlyRevenue = mSales.paid + mPayments.total + mPaidInv.total;
+  const monthlyExpenses = mDailyExp.total + mPurchases.total + mClaims.total;
 
   return {
+    monthLabel,
     metrics: {
       totalEmployees,
       activeEmployees,
@@ -127,8 +288,21 @@ export async function getAdminDashboardData() {
       totalClients,
       activeOrders,
       todaySales: { total: todaySalesAgg[0]?.total ?? 0, count: todaySalesAgg[0]?.count ?? 0 },
+      monthlySales: mSales,
+      monthlyPayments: mPayments,
+      monthlyPurchases: mPurchases,
+      monthlyDailyExpenses: mDailyExp,
+      monthlyExpenseClaims: mClaims,
+      monthlyPaidInvoices: mPaidInv,
+      monthlyRevenue,
+      monthlyExpenses,
+      monthlyNet: monthlyRevenue - monthlyExpenses,
+      totalSalesDue: { total: totalSalesDueAgg[0]?.total ?? 0, count: totalSalesDueAgg[0]?.count ?? 0 },
       pendingExpenses,
-      totalRevenue: paidInvoices[0]?.total ?? 0,
+      totalRevenue:
+        (paidInvoices[0]?.total ?? 0) +
+        (allSalesPaidAgg[0]?.total ?? 0) +
+        (allPaymentsAgg[0]?.total ?? 0),
       overdueInvoices,
       lowStockCount,
     },
@@ -146,6 +320,7 @@ export async function getAdminDashboardData() {
       .map(([, v]) => v),
     recentOrders: JSON.parse(JSON.stringify(recentOrders)),
     recentInvoices: JSON.parse(JSON.stringify(recentInvoices)),
+    recentSales: JSON.parse(JSON.stringify(recentSales)),
   };
 }
 

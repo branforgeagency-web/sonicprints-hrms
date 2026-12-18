@@ -6,6 +6,7 @@ import { AppError } from "@/lib/utils/errors";
 import { searchRegex } from "@/lib/utils/regex";
 import type { ProductInput } from "@/lib/validations/schemas";
 import { STARTER_PRODUCTS } from "@/lib/data/products-seed";
+import { matchStockItem } from "@/lib/utils/stock-match";
 
 export const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toUpperCase();
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -117,7 +118,36 @@ export async function importStarterProducts() {
     uom: p.uom || "NOS",
   }));
   if (toAdd.length) await Product.insertMany(toAdd, { ordered: false });
-  return { added: toAdd.length, skipped: STARTER_PRODUCTS.length - toAdd.length };
+  const { linked } = await autoLinkProductsToStock();
+  return { added: toAdd.length, skipped: STARTER_PRODUCTS.length - toAdd.length, linked };
+}
+
+/** Match unlinked products (e.g. "130 GSM - SS") to active Stock items (e.g. "130 GSM") at 1 per unit. */
+export async function autoLinkProductsToStock() {
+  await connectDB();
+  const [products, stockItems] = await Promise.all([
+    Product.find({ $or: [{ stockItem: null }, { stockItem: { $exists: false } }] })
+      .select("_id name")
+      .lean(),
+    StockItem.find({ isActive: true }).select("_id name").lean(),
+  ]);
+  if (!products.length || !stockItems.length) {
+    return { linked: 0, unmatched: products.length };
+  }
+  const ops: mongoose.AnyBulkWriteOperation[] = [];
+  for (const p of products) {
+    const matched = matchStockItem(p.name, stockItems);
+    if (matched) {
+      ops.push({
+        updateOne: {
+          filter: { _id: p._id },
+          update: { $set: { stockItem: matched._id, stockPerUnit: 1 } },
+        },
+      });
+    }
+  }
+  if (ops.length) await Product.bulkWrite(ops);
+  return { linked: ops.length, unmatched: products.length - ops.length };
 }
 
 /** Active products for the sale form. */

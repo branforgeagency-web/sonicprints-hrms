@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { requireAuth } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { handleApiError } from "@/lib/utils/api-response";
 import { listProducts } from "@/services/products.service";
 
 /** Rate list as Excel, in the same columns as the existing sheet. */
 export async function GET() {
   try {
-    await requireAuth();
+    await requireSection("products");
     const { products } = await listProducts({ includeInactive: false });
     const wb = new ExcelJS.Workbook();
     wb.creator = "Sonic Prints HRMS";

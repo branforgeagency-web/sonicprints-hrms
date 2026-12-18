@@ -23,6 +23,7 @@ export type SidebarSectionKey =
   | "payroll"
   | "clients"
   | "orders"
+  | "products"
   | "sales"
   | "payments"
   | "purchases"
@@ -57,6 +58,7 @@ export const SIDEBAR_SECTIONS: readonly SidebarSectionDef[] = [
   { key: "payroll", label: "Payroll", href: "/payroll", group: "HR", defaultRoles: ["admin"], apiPrefixes: ["/api/payroll"] },
   { key: "clients", label: "Clients", href: "/clients", group: "Business", defaultRoles: ["admin", "manager"], apiPrefixes: ["/api/clients"] },
   { key: "orders", label: "Orders", href: "/orders", group: "Business", defaultRoles: ["admin", "manager"] },
+  { key: "products", label: "Products", href: "/products", group: "Business", defaultRoles: ALL, apiPrefixes: ["/api/products"] },
   { key: "sales", label: "Daily Sales", href: "/sales", group: "Daily Desk", defaultRoles: ALL, apiPrefixes: ["/api/credits"] },
   { key: "payments", label: "Payments", href: "/payments", group: "Daily Desk", defaultRoles: ALL, apiPrefixes: ["/api/payments"] },
   { key: "purchases", label: "Daily Purchases", href: "/purchases", group: "Daily Desk", defaultRoles: ALL, apiPrefixes: ["/api/purchases"] },

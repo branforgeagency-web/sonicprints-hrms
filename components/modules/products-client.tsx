@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Download, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Download, Link2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -58,6 +58,7 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
   const [version, setVersion] = React.useState(0);
   const [dialog, setDialog] = React.useState<{ open: boolean; editing: ProductRow | null }>({ open: false, editing: null });
   const [importing, setImporting] = React.useState(false);
+  const [linking, setLinking] = React.useState(false);
   const reload = React.useCallback(() => setVersion((v) => v + 1), []);
 
   React.useEffect(() => {
@@ -124,6 +125,20 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
     reload();
   }
 
+  async function autoLinkStock() {
+    setLinking(true);
+    const res = await fetch("/api/products/auto-link-stock", { method: "POST" });
+    setLinking(false);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return toast.error(json.error || "Auto-link failed");
+    if (json.linked > 0) {
+      toast.success(`Linked ${json.linked} product${json.linked === 1 ? "" : "s"} to stock`);
+      reload();
+    } else {
+      toast.info("No matching unlinked products found. Check that Stock items (e.g. 130 GSM, 170 GSM, 300 GSM) exist in Stock.");
+    }
+  }
+
   async function remove(p: ProductRow) {
     if (!window.confirm(`Delete ${p.code} · ${p.name}? Past sales keep their product name. To hide it instead, mark it inactive.`)) return;
     const res = await fetch(`/api/products/${p._id}`, { method: "DELETE" });
@@ -160,10 +175,16 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && (
-            <Button variant="outline" onClick={importStarter} disabled={importing}>
-              <Upload className="h-4 w-4" />
-              {importing ? "Loading…" : "Load Starter List"}
-            </Button>
+            <>
+              <Button variant="outline" onClick={autoLinkStock} disabled={linking} title="Match unlinked products (like 130 GSM - SS) to Stock items (like 130 GSM)">
+                <Link2 className="h-4 w-4" />
+                {linking ? "Linking…" : "Auto-link Stock"}
+              </Button>
+              <Button variant="outline" onClick={importStarter} disabled={importing}>
+                <Upload className="h-4 w-4" />
+                {importing ? "Loading…" : "Load Starter List"}
+              </Button>
+            </>
           )}
           <a
             href={EXPORT_URL}
@@ -294,8 +315,56 @@ export function ProductsClient({ canManage }: { canManage: boolean }) {
                       )}
                     </td>
                   ))}
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-[#5c665e]">
-                    {p.stockItem ? `${p.stockItem.name} × ${p.stockPerUnit}` : "—"}
+                  <td className="whitespace-nowrap px-2 py-1 text-[#5c665e]">
+                    {canManage ? (
+                      <div className="flex items-center gap-1">
+                        <select
+                          aria-label={`${p.name} stock material`}
+                          value={p.stockItem?._id ?? ""}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            patch(p, { stockItemId: nextId || null, stockPerUnit: nextId ? p.stockPerUnit || 1 : 0 }, true);
+                          }}
+                          className={cn(
+                            "h-7 max-w-[165px] rounded border bg-transparent px-1.5 text-xs outline-none focus:border-[#b85a14] focus:bg-white",
+                            p.stockItem ? "border-transparent hover:border-[#e5e2dc] text-[#0d1f14]" : "border-dashed border-[#d6d2c8] text-[#7a837c]"
+                          )}
+                        >
+                          <option value="">— None —</option>
+                          {stockItems.map((s) => (
+                            <option key={s._id} value={s._id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                        {p.stockItem && (
+                          <input
+                            key={`${p._id}-spu-${p.stockPerUnit}`}
+                            type="number"
+                            min={0}
+                            step="any"
+                            inputMode="decimal"
+                            aria-label={`${p.name} stock per unit`}
+                            defaultValue={p.stockPerUnit || 1}
+                            title={`Qty per 1 ${p.uom || "unit"} (${p.stockItem.unit})`}
+                            className="h-7 w-14 rounded border border-transparent bg-transparent px-1 text-right tabular-nums outline-none hover:border-[#e5e2dc] focus:border-[#b85a14] focus:bg-white"
+                            onFocus={(e) => e.currentTarget.select()}
+                            onBlur={(e) => {
+                              const v = Number(e.currentTarget.value);
+                              if (!Number.isFinite(v) || v < 0) {
+                                e.currentTarget.value = String(p.stockPerUnit || 1);
+                                return toast.error("Enter 0 or more");
+                              }
+                              if (v !== p.stockPerUnit) patch(p, { stockPerUnit: v }, true);
+                            }}
+                          />
+                        )}
+                      </div>
+                    ) : p.stockItem ? (
+                      `${p.stockItem.name} × ${p.stockPerUnit}`
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   {canManage && (
                     <td className="px-1.5 py-1 text-right">

@@ -10,6 +10,7 @@ import { ModalDialog } from "@/components/ui/dialog";
 import { cn, formatCurrency } from "@/lib/utils";
 import { RowDeleteButton } from "@/components/ui/row-delete-button";
 import { ListSelect, useLists } from "@/components/ui/list-select";
+import { matchStockItem } from "@/lib/utils/stock-match";
 
 interface SaleRow {
   _id: string;
@@ -669,16 +670,6 @@ function SaleDialog({
             <option key={c.name} value={c.name} />
           ))}
         </datalist>
-        <datalist id="dl-products">
-          {suggestions.catalog.map((p) => (
-            <option key={`c-${p.code}`} value={p.name} label={p.code} />
-          ))}
-          {suggestions.products
-            .filter((p) => !suggestions.catalog.some((c) => c.name.toUpperCase() === p.name.toUpperCase()))
-            .map((p) => (
-              <option key={p.name} value={p.name} />
-            ))}
-        </datalist>
 
         <div className="grid gap-4 sm:grid-cols-3">
           {field("date", "Date", { type: "date", required: true, max: ymd(new Date()) })}
@@ -733,41 +724,67 @@ function SaleDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="sale-product">Product</Label>
-            <Input
+            <Select
               id="sale-product"
               required
-              list="dl-products"
-              placeholder="e.g. A4 - COLOR - SS"
               value={form.product}
               onChange={(e) => {
                 const name = e.target.value;
                 const listed = suggestions.catalog.find((p) => p.name.toUpperCase() === name.trim().toUpperCase());
                 if (listed) {
                   const listRate = listed.rates[rateKeyFor(form.customerType)];
+                  const matched = !listed.stockItemId ? matchStockItem(listed.name, suggestions.stockItems) : null;
+                  const nextStockId = listed.stockItemId || matched?._id || "";
+                  const nextPerUnit = listed.stockItemId ? String(listed.stockPerUnit || 1) : matched ? "1" : "";
                   set({
                     product: listed.name,
                     uom: listed.uom || form.uom,
                     ...(listRate > 0 ? { rate: String(listRate) } : {}),
-                    ...(listed.stockItemId ? { stockItemId: listed.stockItemId, stockPerUnit: String(listed.stockPerUnit || 1) } : {}),
+                    stockItemId: nextStockId,
+                    stockPerUnit: nextPerUnit,
                   });
                   return;
                 }
                 const known = suggestions.products.find((p) => p.name === name);
+                const matched = !(known?.stockItemId) ? matchStockItem(name, suggestions.stockItems) : null;
                 set({
                   product: name,
                   ...(known
                     ? {
                         rate: form.rate || String(known.rate),
                         uom: known.uom || form.uom,
-                        // Remembered material for this product.
+                        // Remembered material for this product, or auto-matched by GSM/material.
                         ...(known.stockItemId && !form.stockItemId
                           ? { stockItemId: known.stockItemId, stockPerUnit: String(known.stockPerUnit || 1) }
-                          : {}),
+                          : matched && !form.stockItemId
+                            ? { stockItemId: matched._id, stockPerUnit: "1" }
+                            : {}),
                       }
-                    : {}),
+                    : matched
+                      ? { stockItemId: matched._id, stockPerUnit: form.stockPerUnit || "1" }
+                      : { stockItemId: "", stockPerUnit: "" }),
                 });
               }}
-            />
+            >
+              <option value="">Select product…</option>
+              {form.product &&
+                !suggestions.catalog.some((p) => p.name === form.product) &&
+                !suggestions.products.some((p) => p.name === form.product) && (
+                  <option value={form.product}>{form.product}</option>
+                )}
+              {suggestions.catalog.map((p) => (
+                <option key={`c-${p.code}`} value={p.name}>
+                  {p.name} ({p.code})
+                </option>
+              ))}
+              {suggestions.products
+                .filter((p) => !suggestions.catalog.some((c) => c.name.toUpperCase() === p.name.toUpperCase()))
+                .map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+            </Select>
           </div>
         </div>
 

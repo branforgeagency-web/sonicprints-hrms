@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireAuth, requireRoles } from "@/lib/auth/session";
+import { requireRoles } from "@/lib/auth/session";
+import { requireSection } from "@/lib/auth/require-section";
 import { productSchema } from "@/lib/validations/schemas";
 import { handleApiError } from "@/lib/utils/api-response";
 import { SALES_MANAGER_ROLES } from "@/lib/permissions/sales";
@@ -7,7 +8,7 @@ import { createProduct, listProducts } from "@/services/products.service";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth();
+    await requireSection("products");
     const sp = new URL(request.url).searchParams;
     return NextResponse.json(
       await listProducts({
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    await requireSection("products");
     await requireRoles(SALES_MANAGER_ROLES);
     const product = await createProduct(productSchema.parse(await request.json()));
     return NextResponse.json({ product }, { status: 201 });

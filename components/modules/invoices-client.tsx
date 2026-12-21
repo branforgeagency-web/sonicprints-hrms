@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { Plus, FileDown, CheckCircle2 } from "lucide-react";
+import { Plus, FileDown, CheckCircle2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,17 +57,42 @@ export function InvoicesClient({
   const [modalOpen, setModalOpen] = React.useState(false);
 
   const todayStr = new Date().toISOString().slice(0, 10);
-  const [formState, setFormState] = React.useState(() => ({
-    invoiceNumber: `INV-${Date.now().toString().slice(-5)}`,
-    clientId: clients[0]?._id || "",
-    issueDate: todayStr,
-    dueDate: todayStr,
-    taxRate: 18,
-    description: "",
-    quantity: 1,
-    unitPrice: 1000,
-    notes: "",
-  }));
+  const blankLine = { description: "", quantity: "1", unitPrice: "" };
+  const makeFreshForm = React.useCallback(
+    () => ({
+      invoiceNumber: `INV-${Date.now().toString().slice(-5)}`,
+      clientId: clients[0]?._id || "",
+      issueDate: todayStr,
+      dueDate: todayStr,
+      taxRate: 18,
+      notes: "",
+      items: [{ ...blankLine }],
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clients]
+  );
+
+  const [formState, setFormState] = React.useState(makeFreshForm);
+  const [busy, setBusy] = React.useState(false);
+
+  const openNewModal = () => {
+    setFormState(makeFreshForm());
+    setModalOpen(true);
+  };
+
+  function setLine(idx: number, patch: Partial<typeof blankLine>) {
+    setFormState((f) => ({
+      ...f,
+      items: f.items.map((l, i) => (i === idx ? { ...l, ...patch } : l)),
+    }));
+  }
+
+  const subtotal = formState.items.reduce(
+    (sum, i) => sum + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0),
+    0
+  );
+  const taxAmount = (subtotal * (Number(formState.taxRate) || 0)) / 100;
+  const grandTotal = subtotal + taxAmount;
 
 
   const [company, setCompany] = React.useState<CompanyDetails>({});
@@ -111,6 +136,7 @@ export function InvoicesClient({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setBusy(true);
     const res = await fetch("/api/invoices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -120,18 +146,17 @@ export function InvoicesClient({
         clientId: formState.clientId,
         issueDate: formState.issueDate,
         dueDate: formState.dueDate,
-        taxRate: formState.taxRate,
+        taxRate: Number(formState.taxRate) || 0,
         status: "sent",
         notes: formState.notes,
-        items: [
-          {
-            description: formState.description,
-            quantity: formState.quantity,
-            unitPrice: formState.unitPrice,
-          },
-        ],
+        items: formState.items.map((i) => ({
+          description: i.description,
+          quantity: Number(i.quantity),
+          unitPrice: Number(i.unitPrice),
+        })),
       }),
     });
+    setBusy(false);
     const data = await res.json();
     if (!res.ok) {
       toast.error(data.error || "Failed to create invoice");
@@ -165,7 +190,7 @@ export function InvoicesClient({
             Create GST tax invoices and export PDFs.
           </p>
         </div>
-        <Button onClick={() => setModalOpen(true)}>
+        <Button onClick={openNewModal}>
           <Plus className="h-4 w-4" />
           New Invoice
         </Button>
@@ -310,66 +335,100 @@ export function InvoicesClient({
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="inv-desc">Line Item Description</Label>
+            <Label htmlFor="inv-tax">GST Rate (%)</Label>
             <Input
-              id="inv-desc"
-              required
-              placeholder="Custom packaging & offset printing"
-              value={formState.description}
+              id="inv-tax"
+              type="number"
+              min={0}
+              step="any"
+              value={formState.taxRate}
               onChange={(e) =>
-                setFormState({ ...formState, description: e.target.value })
+                setFormState({ ...formState, taxRate: Number(e.target.value) })
               }
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="inv-qty">Quantity</Label>
-              <Input
-                id="inv-qty"
-                type="number"
-                min={1}
-                value={formState.quantity}
-                onChange={(e) =>
-                  setFormState({ ...formState, quantity: Number(e.target.value) })
-                }
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="inv-price">Unit Price (INR)</Label>
-              <Input
-                id="inv-price"
-                type="number"
-                min={0}
-                value={formState.unitPrice}
-                onChange={(e) =>
-                  setFormState({
-                    ...formState,
-                    unitPrice: Number(e.target.value),
-                  })
-                }
-              />
-            </div>
-            {(
-              <div className="space-y-1.5">
-                <Label htmlFor="inv-tax">GST Rate (%)</Label>
+
+          <div className="space-y-2">
+            <Label>Items</Label>
+            {formState.items.map((line, idx) => (
+              <div key={idx} className="grid grid-cols-[1fr_70px_100px_32px] gap-2">
                 <Input
-                  id="inv-tax"
+                  required
+                  placeholder="Product / Description"
+                  aria-label={`Item ${idx + 1} description`}
+                  value={line.description}
+                  onChange={(e) => setLine(idx, { description: e.target.value })}
+                />
+                <Input
+                  required
+                  type="number"
+                  min={1}
+                  aria-label={`Item ${idx + 1} quantity`}
+                  value={line.quantity}
+                  onChange={(e) => setLine(idx, { quantity: e.target.value })}
+                />
+                <Input
+                  required
                   type="number"
                   min={0}
-                  value={formState.taxRate}
-                  onChange={(e) =>
-                    setFormState({ ...formState, taxRate: Number(e.target.value) })
-                  }
+                  step="any"
+                  placeholder="Rate"
+                  aria-label={`Item ${idx + 1} rate`}
+                  value={line.unitPrice}
+                  onChange={(e) => setLine(idx, { unitPrice: e.target.value })}
                 />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  disabled={formState.items.length === 1}
+                  aria-label={`Remove item ${idx + 1}`}
+                  onClick={() =>
+                    setFormState((f) => ({
+                      ...f,
+                      items: f.items.filter((_, i) => i !== idx),
+                    }))
+                  }
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </div>
-            )}
+            ))}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setFormState((f) => ({
+                    ...f,
+                    items: [...f.items, { ...blankLine }],
+                  }))
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Item
+              </Button>
+              <div className="text-right text-xs text-[#5c665e]">
+                <span>Subtotal {formatCurrency(subtotal)}</span>
+                <span className="mx-1.5">·</span>
+                <span>
+                  GST ({Number(formState.taxRate) || 0}%) {formatCurrency(taxAmount)}
+                </span>
+                <span className="mx-1.5">·</span>
+                <span className="text-sm font-semibold text-[#0d1f14] tabular-nums">
+                  Total {formatCurrency(grandTotal)}
+                </span>
+              </div>
+            </div>
           </div>
+
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setModalOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={clients.length === 0}>
-              Create Invoice
+            <Button type="submit" disabled={busy || clients.length === 0}>
+              {busy ? "Saving…" : "Create Invoice"}
             </Button>
           </div>
         </form>

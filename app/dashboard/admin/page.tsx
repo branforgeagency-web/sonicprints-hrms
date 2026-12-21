@@ -1,19 +1,5 @@
-import {
-  Users,
-  Clock,
-  CalendarOff,
-  Building2,
-  Printer,
-  ShoppingBag,
-  Receipt,
-  IndianRupee,
-  AlertTriangle,
-  TrendingUp,
-  TrendingDown,
-  Wallet,
-} from "lucide-react";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { StatCard } from "@/components/dashboard/stat-card";
+import { AdminKpiGrid } from "@/components/dashboard/admin-kpi-grid";
 import { LowStockCard } from "@/components/dashboard/low-stock-card";
 import { AdminReportBar } from "@/components/dashboard/admin-report-bar";
 import { CashflowChart, DepartmentChart } from "@/components/charts/dashboard-charts";
@@ -50,101 +36,7 @@ export default async function AdminDashboardPage() {
           <AdminReportBar />
         </div>
 
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#5c665e]">
-            {data.monthLabel} · Sales &amp; Revenue
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              title="Total Sales (This Month)"
-              value={formatCurrency(metrics.salesSummary.totalSales)}
-              subtitle={`${metrics.salesSummary.salesCount} sales · incl. GST ${formatCurrency(metrics.salesSummary.gst)}`}
-              icon={<ShoppingBag className="h-5 w-5" />}
-              accentClass="bg-[#eef3ef] text-[#0d1f14]"
-            />
-            <StatCard
-              title="Expenses for Sales"
-              value={formatCurrency(metrics.salesSummary.expenses)}
-              subtitle={`Purchases ${formatCurrency(metrics.salesSummary.purchases)} · Expenses ${formatCurrency(metrics.salesSummary.operatingExpenses)}`}
-              icon={<TrendingDown className="h-5 w-5" />}
-              accentClass="bg-rose-50 text-rose-700"
-            />
-            <StatCard
-              title="Gross Revenue"
-              value={formatCurrency(metrics.salesSummary.grossRevenue)}
-              subtitle="Total sales − purchases"
-              icon={<TrendingUp className="h-5 w-5" />}
-              accentClass="bg-emerald-50 text-emerald-700"
-            />
-            <StatCard
-              title="Net Revenue"
-              value={formatCurrency(metrics.salesSummary.netRevenue)}
-              subtitle="Gross revenue − daily expenses & claims"
-              icon={<Wallet className="h-5 w-5" />}
-              accentClass={metrics.salesSummary.netRevenue >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Total Employees"
-            value={metrics.totalEmployees}
-            subtitle={`${metrics.activeEmployees} active`}
-            icon={<Users className="h-5 w-5" />}
-          />
-          <StatCard
-            title="Present Today"
-            value={metrics.presentToday}
-            subtitle={`${metrics.pendingLeaves} pending leave requests`}
-            icon={<Clock className="h-5 w-5" />}
-            accentClass="bg-emerald-50 text-emerald-600"
-          />
-          <StatCard
-            title="Active Orders"
-            value={metrics.activeOrders}
-            subtitle={`${metrics.totalClients} active clients`}
-            icon={<Printer className="h-5 w-5" />}
-            accentClass="bg-[#eef3ef] text-[#0d1f14]"
-          />
-          <StatCard
-            title="Total Collected Revenue"
-            value={formatCurrency(metrics.totalRevenue)}
-            subtitle={`${metrics.overdueInvoices} overdue invoices · ${metrics.totalSalesDue.count} unpaid sales`}
-            icon={<IndianRupee className="h-5 w-5" />}
-            accentClass="bg-[#fdf3eb] text-[#b85a14]"
-          />
-        </div>
-
-        <LowStockCard />
-
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Today's Sales"
-            value={formatCurrency(metrics.todaySales.total)}
-            subtitle={`${metrics.todaySales.count} entr${metrics.todaySales.count === 1 ? "y" : "ies"} in Daily Sales`}
-            icon={<ShoppingBag className="h-5 w-5" />}
-          />
-          <StatCard
-            title="Pending Leave Approvals"
-            value={metrics.pendingLeaves}
-            icon={<CalendarOff className="h-5 w-5" />}
-            accentClass="bg-amber-50 text-amber-600"
-          />
-          <StatCard
-            title="Pending Expense Claims"
-            value={metrics.pendingExpenses}
-            icon={<Receipt className="h-5 w-5" />}
-            accentClass="bg-rose-50 text-rose-600"
-          />
-          <StatCard
-            title="Low Stock Alerts"
-            value={metrics.lowStockCount}
-            subtitle="Items at or below threshold"
-            icon={<AlertTriangle className="h-5 w-5" />}
-            accentClass="bg-amber-50 text-amber-700"
-          />
-        </div>
+        <AdminKpiGrid monthLabel={data.monthLabel} metrics={metrics} />
 
         <div className="grid gap-6 lg:grid-cols-2">
           <CashflowChart data={data.cashflow} />

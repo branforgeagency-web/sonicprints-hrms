@@ -48,34 +48,54 @@ export async function deleteCashCount(dateStr: string) {
   return CashCount.findOneAndDelete({ date: parseBusinessDate(dateStr) }).lean();
 }
 
-/** Cash in / out per day from the registers (Payments = in; Purchases + Daily Expenses = out). */
+type DayMoves = { opening: number; received: number; expenses: number; purchases: number };
+const NO_MOVES: DayMoves = { opening: 0, received: 0, expenses: 0, purchases: 0 };
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Cash movements per day from the registers (cash mode only):
+ * opening = Payments with category "opening" (Opening balance), received = all other Payments,
+ * expenses = Daily Expenses, purchases = Purchases.
+ */
 async function cashMovements(from: Date, to: Date) {
   const match = { mode: "cash", date: { $gte: from, $lte: to } };
   const group = { $group: { _id: "$date", total: { $sum: "$amount" } } };
-  const [ins, purchases, expenses] = await Promise.all([
-    Payment.aggregate<{ _id: Date; total: number }>([{ $match: match }, group]),
+  const [openings, received, purchases, expenses] = await Promise.all([
+    Payment.aggregate<{ _id: Date; total: number }>([{ $match: { ...match, category: "opening" } }, group]),
+    Payment.aggregate<{ _id: Date; total: number }>([{ $match: { ...match, category: { $ne: "opening" } } }, group]),
     Purchase.aggregate<{ _id: Date; total: number }>([{ $match: match }, group]),
     DailyExpense.aggregate<{ _id: Date; total: number }>([{ $match: match }, group]),
   ]);
-  const byDay = new Map<string, { in: number; out: number }>();
-  const add = (rows: Array<{ _id: Date; total: number }>, field: "in" | "out") => {
+  const byDay = new Map<string, DayMoves>();
+  const add = (rows: Array<{ _id: Date; total: number }>, field: keyof DayMoves) => {
     for (const r of rows) {
       const k = key(new Date(r._id));
-      const cur = byDay.get(k) ?? { in: 0, out: 0 };
+      const cur = byDay.get(k) ?? { ...NO_MOVES };
       cur[field] += r.total;
       byDay.set(k, cur);
     }
   };
-  add(ins, "in");
-  add(purchases, "out");
-  add(expenses, "out");
+  add(openings, "opening");
+  add(received, "received");
+  add(purchases, "purchases");
+  add(expenses, "expenses");
   return byDay;
 }
 
 /**
- * Month view: each day's count, plus what the drawer should hold according to the registers
- * (last count + cash received - cash paid since then) and the difference.
+ * Expected cash for one day:
+ *   (Today opening cash + Today cash payment received) - (Total cash expenses + Today cash purchase)
+ * Opening cash is the day's "Opening balance" cash entry in Payments. If none was entered, it is
+ * carried from the previous day's closing (the physical count if there was one, else that day's expected).
  */
+function expectedFor(mv: DayMoves, carried: number | null) {
+  const hasOpeningEntry = mv.opening > 0;
+  const opening = hasOpeningEntry ? mv.opening : carried;
+  const expected = opening === null ? null : r2(opening + mv.received - (mv.expenses + mv.purchases));
+  return { opening: opening === null ? null : r2(opening), openingFromEntry: hasOpeningEntry, expected };
+}
+
+/** Month view: each day's count, the formula parts, the expected cash and the difference. */
 export async function getCashCountMonth(month: string) {
   await connectDB();
   const m = /^(\d{4})-(\d{2})$/.exec(month);
@@ -96,39 +116,45 @@ export async function getCashCountMonth(month: string) {
   const days: Array<{
     date: string;
     count: (typeof counts)[number] | null;
+    opening: number | null;
+    openingFromEntry: boolean;
+    received: number;
+    expenses: number;
+    purchases: number;
     cashIn: number;
     cashOut: number;
     expected: number | null;
     difference: number | null;
   }> = [];
 
-  // Running "should hold" figure, reset to the actual count every time cash is counted.
-  let base: number | null = before ? before.total : null;
-  let running = 0;
+  // Closing cash carried into the next day: the physical count when there is one, else the day's expected.
+  let carried: number | null = before ? before.total : null;
   if (before) {
     for (let t = before.date.getTime() + DAY; t < start.getTime(); t += DAY) {
-      const mv = moves.get(key(new Date(t)));
-      if (mv) running += mv.in - mv.out;
+      const mv = moves.get(key(new Date(t))) ?? NO_MOVES;
+      const e = expectedFor(mv, carried);
+      if (e.expected !== null) carried = e.expected;
     }
   }
   for (let t = start.getTime(); t <= last.getTime(); t += DAY) {
     const k = key(new Date(t));
-    const mv = moves.get(k) ?? { in: 0, out: 0 };
-    running += mv.in - mv.out;
+    const mv = moves.get(k) ?? NO_MOVES;
     const count = countByDay.get(k) ?? null;
-    const expected = base === null ? null : Math.round((base + running) * 100) / 100;
+    const e = expectedFor(mv, carried);
     days.push({
       date: k,
       count,
-      cashIn: Math.round(mv.in * 100) / 100,
-      cashOut: Math.round(mv.out * 100) / 100,
-      expected,
-      difference: count && expected !== null ? Math.round((count.total - expected) * 100) / 100 : null,
+      opening: e.opening,
+      openingFromEntry: e.openingFromEntry,
+      received: r2(mv.received),
+      expenses: r2(mv.expenses),
+      purchases: r2(mv.purchases),
+      cashIn: r2(mv.received),
+      cashOut: r2(mv.expenses + mv.purchases),
+      expected: e.expected,
+      difference: count && e.expected !== null ? r2(count.total - e.expected) : null,
     });
-    if (count) {
-      base = count.total;
-      running = 0;
-    }
+    carried = count ? count.total : e.expected;
   }
   return { month, days, previous: before ? { date: key(before.date), total: before.total } : null };
 }

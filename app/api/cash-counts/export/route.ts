@@ -16,8 +16,8 @@ export async function GET(request: Request) {
     const wb = new ExcelJS.Workbook();
     wb.creator = "Sonic Prints HRMS";
     const sheet = wb.addWorksheet(`Cash ${month}`);
-    const head1 = ["AMOUNT", ...NOTE_VALUES, "NOTES TOTAL", ...COIN_VALUES, "COIN TOTAL", "NET TOTAL", "EXPECTED", "SHORT / EXCESS", "REMARKS"];
-    const head2 = ["DATE", "NOTES", "", "", "", "", "", "", "COINS", "", "", "", "", "", "", "", ""];
+    const head1 = ["AMOUNT", ...NOTE_VALUES, "NOTES TOTAL", ...COIN_VALUES, "COIN TOTAL", "NET TOTAL", "OPENING CASH", "CASH RECEIVED", "CASH EXPENSES", "CASH PURCHASE", "EXPECTED", "SHORT / EXCESS", "REMARKS"];
+    const head2 = ["DATE", "NOTES", "", "", "", "", "", "", "COINS", "", "", "", "", "", "(OPENING + RECEIVED) - (EXPENSES + PURCHASE)", "", "", "", "", "", ""];
     sheet.addRow(head1).font = { bold: true };
     sheet.addRow(head2).font = { bold: true, italic: true };
     sheet.mergeCells(2, 2, 2, 7);
@@ -33,15 +33,21 @@ export async function GET(request: Request) {
         ...COIN_VALUES.map((v) => c.coins?.[String(v)] ?? 0),
         c.coinsTotal,
         c.total,
+        d.opening,
+        d.received,
+        d.expenses,
+        d.purchases,
         d.expected,
         d.difference,
         c.remarks,
       ]);
     }
-    [8, 13, 14, 15, 16].forEach((col) => (sheet.getColumn(col).numFmt = "#,##0.00"));
+    sheet.mergeCells(2, 15, 2, 19);
+    [8, 13, 14, 15, 16, 17, 18, 19, 20].forEach((col) => (sheet.getColumn(col).numFmt = "#,##0.00"));
     sheet.getColumn(1).width = 13;
-    [8, 13, 14, 15, 16].forEach((col) => (sheet.getColumn(col).width = 13));
-    sheet.getColumn(17).width = 28;
+    [8, 13, 14].forEach((col) => (sheet.getColumn(col).width = 13));
+    [15, 16, 17, 18, 19, 20].forEach((col) => (sheet.getColumn(col).width = 15));
+    sheet.getColumn(21).width = 28;
     for (const r of [1, 2]) {
       sheet.getRow(r).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF6F4EF" } };
       sheet.getRow(r).alignment = { horizontal: "center" };

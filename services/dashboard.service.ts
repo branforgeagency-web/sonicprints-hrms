@@ -81,6 +81,7 @@ export async function getAdminDashboardData() {
       upi: number;
       neft: number;
       credit: number;
+      gst: number;
       count: number;
     }>([
       { $match: { date: { $gte: monthStart, $lt: nextMonthStart } } },
@@ -94,6 +95,7 @@ export async function getAdminDashboardData() {
           upi: { $sum: "$upi" },
           neft: { $sum: "$neft" },
           credit: { $sum: "$credit" },
+          gst: { $sum: "$gstAmount" },
           count: { $sum: 1 },
         },
       },
@@ -268,6 +270,7 @@ export async function getAdminDashboardData() {
     upi: 0,
     neft: 0,
     credit: 0,
+    gst: 0,
     count: 0,
   };
   const mPayments = monthlyPaymentsAgg[0] ?? { total: 0, count: 0 };
@@ -277,6 +280,21 @@ export async function getAdminDashboardData() {
   const mPaidInv = monthlyPaidInvoicesAgg[0] ?? { total: 0, count: 0 };
   const monthlyRevenue = mSales.paid + mPayments.total + mPaidInv.total;
   const monthlyExpenses = mDailyExp.total + mPurchases.total + mClaims.total;
+
+  // This month's sales vs the costs behind them:
+  // Gross Revenue = Total Sales - Purchases (materials); Net Revenue = Gross Revenue - Daily Expenses - approved claims.
+  const operatingExpenses = mDailyExp.total + mClaims.total;
+  const grossRevenue = mSales.total - mPurchases.total;
+  const salesSummary = {
+    totalSales: mSales.total,
+    salesCount: mSales.count,
+    gst: mSales.gst,
+    purchases: mPurchases.total,
+    operatingExpenses,
+    expenses: mPurchases.total + operatingExpenses,
+    grossRevenue,
+    netRevenue: grossRevenue - operatingExpenses,
+  };
 
   return {
     monthLabel,
@@ -297,6 +315,7 @@ export async function getAdminDashboardData() {
       monthlyRevenue,
       monthlyExpenses,
       monthlyNet: monthlyRevenue - monthlyExpenses,
+      salesSummary,
       totalSalesDue: { total: totalSalesDueAgg[0]?.total ?? 0, count: totalSalesDueAgg[0]?.count ?? 0 },
       pendingExpenses,
       totalRevenue:

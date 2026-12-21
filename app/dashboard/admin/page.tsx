@@ -50,6 +50,42 @@ export default async function AdminDashboardPage() {
           <AdminReportBar />
         </div>
 
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#5c665e]">
+            {data.monthLabel} · Sales &amp; Revenue
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              title="Total Sales (This Month)"
+              value={formatCurrency(metrics.salesSummary.totalSales)}
+              subtitle={`${metrics.salesSummary.salesCount} sales · incl. GST ${formatCurrency(metrics.salesSummary.gst)}`}
+              icon={<ShoppingBag className="h-5 w-5" />}
+              accentClass="bg-[#eef3ef] text-[#0d1f14]"
+            />
+            <StatCard
+              title="Expenses for Sales"
+              value={formatCurrency(metrics.salesSummary.expenses)}
+              subtitle={`Purchases ${formatCurrency(metrics.salesSummary.purchases)} · Expenses ${formatCurrency(metrics.salesSummary.operatingExpenses)}`}
+              icon={<TrendingDown className="h-5 w-5" />}
+              accentClass="bg-rose-50 text-rose-700"
+            />
+            <StatCard
+              title="Gross Revenue"
+              value={formatCurrency(metrics.salesSummary.grossRevenue)}
+              subtitle="Total sales − purchases"
+              icon={<TrendingUp className="h-5 w-5" />}
+              accentClass="bg-emerald-50 text-emerald-700"
+            />
+            <StatCard
+              title="Net Revenue"
+              value={formatCurrency(metrics.salesSummary.netRevenue)}
+              subtitle="Gross revenue − daily expenses & claims"
+              icon={<Wallet className="h-5 w-5" />}
+              accentClass={metrics.salesSummary.netRevenue >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
+            />
+          </div>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Total Employees"
@@ -78,42 +114,6 @@ export default async function AdminDashboardPage() {
             icon={<IndianRupee className="h-5 w-5" />}
             accentClass="bg-[#fdf3eb] text-[#b85a14]"
           />
-        </div>
-
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[#5c665e]">
-            {data.monthLabel} Financial Summary
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              title="Monthly Sales"
-              value={formatCurrency(metrics.monthlySales.total)}
-              subtitle={`${metrics.monthlySales.count} sales · Paid ${formatCurrency(metrics.monthlySales.paid)}`}
-              icon={<ShoppingBag className="h-5 w-5" />}
-              accentClass="bg-[#eef3ef] text-[#0d1f14]"
-            />
-            <StatCard
-              title="Monthly Revenue (Collected)"
-              value={formatCurrency(metrics.monthlyRevenue)}
-              subtitle={`Payments ${formatCurrency(metrics.monthlyPayments.total)} · Invoices ${formatCurrency(metrics.monthlyPaidInvoices.total)}`}
-              icon={<TrendingUp className="h-5 w-5" />}
-              accentClass="bg-emerald-50 text-emerald-700"
-            />
-            <StatCard
-              title="Monthly Expenses & Purchases"
-              value={formatCurrency(metrics.monthlyExpenses)}
-              subtitle={`Expenses ${formatCurrency(metrics.monthlyDailyExpenses.total + metrics.monthlyExpenseClaims.total)} · Purchases ${formatCurrency(metrics.monthlyPurchases.total)}`}
-              icon={<TrendingDown className="h-5 w-5" />}
-              accentClass="bg-rose-50 text-rose-700"
-            />
-            <StatCard
-              title="Monthly Net Cashflow"
-              value={formatCurrency(metrics.monthlyNet)}
-              subtitle={`Total sales due: ${formatCurrency(metrics.totalSalesDue.total)}`}
-              icon={<Wallet className="h-5 w-5" />}
-              accentClass={metrics.monthlyNet >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}
-            />
-          </div>
         </div>
 
         <LowStockCard />

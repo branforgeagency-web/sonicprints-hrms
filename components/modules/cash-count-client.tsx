@@ -26,6 +26,11 @@ interface CountDoc {
 interface DayRow {
   date: string;
   count: CountDoc | null;
+  opening: number | null;
+  openingFromEntry: boolean;
+  received: number;
+  expenses: number;
+  purchases: number;
   cashIn: number;
   cashOut: number;
   expected: number | null;
@@ -209,7 +214,7 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0d1f14]">Daily Cash Count</h1>
-          <p className="text-sm text-[#5c665e]">Count the drawer by notes and coins. Expected cash comes from Payments, Purchases and Daily Expenses (cash only).</p>
+          <p className="text-sm text-[#5c665e]">Count the drawer by notes and coins. Expected cash = (Today opening cash + Today cash payment received) − (Total cash expenses + Today cash purchase).</p>
         </div>
         <a
           href={`/api/cash-counts/export?month=${month}`}
@@ -273,12 +278,23 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
           </div>
           <div className="space-y-2 rounded-xl border border-[#e5e2dc] bg-white p-4 text-sm">
             <div className="flex justify-between">
-              <span className="text-[#5c665e]">Cash received today</span>
-              <span className="tabular-nums text-emerald-700">+{num(day?.cashIn ?? 0)}</span>
+              <span className="text-[#5c665e]">
+                Today opening cash
+                {day && day.opening != null && !day.openingFromEntry && <span className="block text-[10.5px] text-[#9aa29c]">carried from previous day</span>}
+              </span>
+              <span className="tabular-nums">{day?.opening != null ? num(day.opening) : "—"}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#5c665e]">Cash paid out today</span>
-              <span className="tabular-nums text-red-700">−{num(day?.cashOut ?? 0)}</span>
+              <span className="text-[#5c665e]">Today cash payment received</span>
+              <span className="tabular-nums text-emerald-700">+{num(day?.received ?? 0)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#5c665e]">Total cash expenses</span>
+              <span className="tabular-nums text-red-700">−{num(day?.expenses ?? 0)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#5c665e]">Today cash purchase</span>
+              <span className="tabular-nums text-red-700">−{num(day?.purchases ?? 0)}</span>
             </div>
             <div className="flex justify-between border-t border-[#efece6] pt-2">
               <span className="text-[#5c665e]">Expected in drawer</span>
@@ -288,7 +304,7 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
               <span className="text-[#5c665e]">Counted vs expected</span>
               <DiffBadge diff={liveDiff} />
             </div>
-            {day?.expected == null && <p className="text-xs text-[#7a837c]">Expected appears once there is an earlier count to start from.</p>}
+            {day?.expected == null && <p className="text-xs text-[#7a837c]">Expected appears once there is an opening cash figure: add an &ldquo;Opening balance&rdquo; cash entry in Payments, or save an earlier count.</p>}
           </div>
           <div className="flex gap-2">
             {editing && day?.count && (
@@ -330,6 +346,10 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
               <th className="border-l border-white/15 px-2 py-1 text-center" colSpan={7}>Notes</th>
               <th className="border-l border-white/15 px-2 py-1 text-center" colSpan={5}>Coins</th>
               <th className="border-l border-white/15 px-2.5 py-2 text-right" rowSpan={2}>Net Total</th>
+              <th className="border-l border-white/15 px-2.5 py-2 text-right" rowSpan={2}>Opening</th>
+              <th className="px-2.5 py-2 text-right" rowSpan={2}>Received</th>
+              <th className="px-2.5 py-2 text-right" rowSpan={2}>Expenses</th>
+              <th className="px-2.5 py-2 text-right" rowSpan={2}>Purchase</th>
               <th className="px-2.5 py-2 text-right" rowSpan={2}>Expected</th>
               <th className="px-2.5 py-2 text-right" rowSpan={2}>Short / Excess</th>
               <th className="px-2" rowSpan={2} aria-label="Actions" />
@@ -348,13 +368,13 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
           <tbody>
             {loading && days.length === 0 ? (
               <tr>
-                <td colSpan={17} className="py-2 text-center">
+                <td colSpan={21} className="py-2 text-center">
                   <Loader label="Loading cash counts..." />
                 </td>
               </tr>
             ) : days.length === 0 ? (
               <tr>
-                <td colSpan={17} className="py-10 text-center text-sm text-[#5c665e]">
+                <td colSpan={21} className="py-10 text-center text-sm text-[#5c665e]">
                   Nothing for this month yet.
                 </td>
               </tr>
@@ -381,7 +401,11 @@ export function CashCountClient({ canManage }: { canManage: boolean }) {
                     ))}
                     <td className="px-2 py-1.5 text-right font-medium tabular-nums">{c ? num(c.coinsTotal) : ""}</td>
                     <td className="px-2.5 py-1.5 text-right font-semibold tabular-nums text-[#0d1f14]">{c ? num(c.total) : "Not counted"}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{d.expected != null ? num(d.expected) : "—"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{d.opening != null ? num(d.opening) : "—"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums text-emerald-700">{d.received ? num(d.received) : "—"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums text-red-700">{d.expenses ? num(d.expenses) : "—"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums text-red-700">{d.purchases ? num(d.purchases) : "—"}</td>
+                    <td className="px-2.5 py-1.5 text-right font-medium tabular-nums">{d.expected != null ? num(d.expected) : "—"}</td>
                     <td className="px-2.5 py-1.5 text-right">
                       <DiffBadge diff={d.difference} />
                     </td>

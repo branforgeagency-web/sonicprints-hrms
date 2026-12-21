@@ -11,11 +11,11 @@ export default async function AttendancePage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  let employees: Array<{ _id: string; name: string; employeeCode: string }> = [];
+  let employees: Array<{ _id: string; name: string; employeeCode: string; department?: string }> = [];
   if (["admin", "hr", "manager"].includes(session.role)) {
     await connectDB();
     const list = await Employee.find({ status: "active" })
-      .select("name employeeCode")
+      .select("name employeeCode department")
       .sort({ name: 1 })
       .lean();
     employees = JSON.parse(JSON.stringify(list));
